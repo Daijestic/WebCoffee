@@ -11,6 +11,7 @@ import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,33 +36,42 @@ public class ApplicationInitConfig {
     @Autowired
     KhachHangRepository khachHangRepository;
 
+    // Không có mật khẩu mặc định: để trống thì không tạo tài khoản
+    @Value("${app.admin.password:}")
+    String adminPassword;
+
+    @Value("${app.demo-user.password:}")
+    String demoUserPassword;
+
     @Bean
     ApplicationRunner applicationRunner() {
         return args -> {
-            if (!taiKhoanRespository.existsByUsername("admin")) {
+            if (adminPassword.isBlank()) {
+                log.warn("app.admin.password is not set, skip creating admin account");
+            } else if (!taiKhoanRespository.existsByUsername("admin")) {
                 HashSet<String> roles = new HashSet<>();
                 roles.add(Role.ADMIN.name());
 
                 NhanVienEntity nhanVienEntity = new NhanVienEntity();
                 TaiKhoanEntity taiKhoanEntity = new TaiKhoanEntity();
                 taiKhoanEntity.setUsername("admin");
-                taiKhoanEntity.setPassword(passwordEncoder.encode("admin"));
+                taiKhoanEntity.setPassword(passwordEncoder.encode(adminPassword));
                 taiKhoanEntity.setRoles(roles);
                 nhanVienEntity.setTaiKhoan(taiKhoanEntity);
                 nhanVienRepository.save(nhanVienEntity);
-                log.warn("admin user has been  created with default password: admin, please don't change it!");
+                log.info("admin account has been created");
             }
-            if (!taiKhoanRespository.existsByUsername("user")) {
+            if (!demoUserPassword.isBlank() && !taiKhoanRespository.existsByUsername("user")) {
                 KhachHangEntity khachHangEntity = new KhachHangEntity();
                 TaiKhoanEntity taiKhoanEntity2 = new TaiKhoanEntity();
                 taiKhoanEntity2.setUsername("user");
-                taiKhoanEntity2.setPassword(passwordEncoder.encode("user"));
+                taiKhoanEntity2.setPassword(passwordEncoder.encode(demoUserPassword));
                 HashSet<String> roles2 = new HashSet<>();
                 roles2.add(Role.USER.name());
                 taiKhoanEntity2.setRoles(roles2);
                 khachHangEntity.setTaiKhoan(taiKhoanEntity2);
                 khachHangRepository.save(khachHangEntity);
-                log.warn("user has been  created with default password: user, please don't change it!");
+                log.info("demo user account has been created");
             }
         };
     }

@@ -3,6 +3,7 @@ package com.javaweb.service.impl;
 import com.javaweb.converter.dto_to_entity.UserRequestToEntity;
 import com.javaweb.converter.entity_to_dto.UserEntityToDTO;
 import com.javaweb.dto.reponse.UserResponse;
+import com.javaweb.dto.request.RegisterRequest;
 import com.javaweb.dto.request.UserRequest;
 import com.javaweb.entity.KhachHangEntity;
 import com.javaweb.entity.TaiKhoanEntity;
@@ -45,6 +46,20 @@ public class KhachHangServiceImpl implements KhachHangService {
     UserRequestToEntity userRequestToEntity;
 
     @Override
+    public UserResponse register(RegisterRequest registerRequest) {
+        UserRequest userRequest = new UserRequest();
+        userRequest.setHoTen(registerRequest.getHoTen());
+        userRequest.setGioiTinh(registerRequest.getGioiTinh());
+        userRequest.setDiaChi(registerRequest.getDiaChi());
+        userRequest.setSdt(registerRequest.getSdt());
+        userRequest.setEmail(registerRequest.getEmail());
+        userRequest.setUsername(registerRequest.getUsername());
+        userRequest.setPassword(registerRequest.getPassword());
+        userRequest.setRoles(Set.of(Role.USER.name()));
+        return save(userRequest);
+    }
+
+    @Override
     public UserResponse save(UserRequest userRequest) {
         if (taiKhoanRespository.existsByUsername(userRequest.getUsername())) {
             throw new ApplicationException(ErrorCode.USER_EXIST);
@@ -55,7 +70,7 @@ public class KhachHangServiceImpl implements KhachHangService {
 
         taiKhoanEntity.setPassword(passwordEncoder.encode(userRequest.getPassword()));
         Set<String> roles = new HashSet<>();
-        if (userRequest.getRoles().isEmpty()){
+        if (userRequest.getRoles() == null || userRequest.getRoles().isEmpty()){
             roles.add(Role.USER.name());
         } else {
             roles = userRequest.getRoles();
@@ -107,7 +122,9 @@ public class KhachHangServiceImpl implements KhachHangService {
 
     @Override
     public UserResponse update(UserRequest userRequest) {
-        userRequest.setPassword(passwordEncoder.encode(userRequest.getPassword()));
+        // Bỏ trống mật khẩu khi sửa = giữ mật khẩu cũ
+        String password = userRequest.getPassword();
+        userRequest.setPassword(password == null || password.isBlank() ? null : passwordEncoder.encode(password));
         KhachHangEntity khachHangEntity = userRequestToEntity.userRequestToEntity(userRequest);
         return userEntityToDTO.UserEntityToDTO(khachHangRepository.save(khachHangEntity));
     }

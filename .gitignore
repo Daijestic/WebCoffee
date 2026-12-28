@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+.vscode/
+.env
+
+# Chứa secret, xem application.properties.example
+src/main/resources/application.properties
+src/main/resources/application.yml

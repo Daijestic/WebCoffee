@@ -3,7 +3,7 @@ package com.javaweb.api;
 
 import com.javaweb.dto.reponse.APIResponse;
 import com.javaweb.dto.reponse.UserResponse;
-import com.javaweb.dto.request.UserRequest;
+import com.javaweb.dto.request.RegisterRequest;
 import com.javaweb.converter.entity_to_dto.UserEntityToDTO;
 import com.javaweb.service.KhachHangService;
 import jakarta.validation.Valid;
@@ -25,11 +25,11 @@ public class User {
     UserEntityToDTO userEntityToDTO;
 
     @PostMapping("/dangky")
-    public APIResponse<UserResponse> uses(@RequestBody @Valid UserRequest userRequest) {
+    public APIResponse<UserResponse> uses(@RequestBody @Valid RegisterRequest registerRequest) {
         return APIResponse.<UserResponse>builder()
                 .code(200)
                 .message("success")
-                .result(khachHangService.save(userRequest))
+                .result(khachHangService.register(registerRequest))
                 .build();
     }
 

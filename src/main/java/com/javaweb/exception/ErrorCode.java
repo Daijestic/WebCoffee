@@ -15,7 +15,8 @@ public enum ErrorCode {
     UNAUTHENTICATED(1009, "Sai mật khẩu!"),
     FILE_IS_EMPTY(1010, "File rỗng!"),
     TENLOAIMON_NOT_EXIST(1011, "Không tồn tại loại món!"),
-    MON_NOT_EXIST(1012, "Không tồn tại món!")
+    MON_NOT_EXIST(1012, "Không tồn tại món!"),
+    FILE_TYPE_INVALID(1013, "Chỉ chấp nhận ảnh jpg, jpeg, png, webp, gif!")
     ;
 
     private int code;

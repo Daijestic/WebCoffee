@@ -26,7 +26,9 @@ public class UserRequestToEntity {
         KhachHangEntity khachHangEntity = khachHangRepository.findById(Long.parseLong(userRequest.getId()))
                 .orElse(null);
         TaiKhoanEntity taiKhoanEntity = taiKhoanRespository.findByUsername(userRequest.getUsername()).get();
-        taiKhoanEntity.setPassword(userRequest.getPassword());
+        if (userRequest.getPassword() != null) {
+            taiKhoanEntity.setPassword(userRequest.getPassword());
+        }
         taiKhoanEntity.setUsername(userRequest.getUsername());
         taiKhoanEntity.setRoles(userRequest.getRoles());
         taiKhoanRespository.save(taiKhoanEntity);

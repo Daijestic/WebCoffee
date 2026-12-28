@@ -1,0 +1,28 @@
+# Copy file này thành application.properties (đã nằm trong .gitignore),
+# rồi khai báo các biến môi trường bên dưới. Không ghi secret thật vào file này.
+server.port=8081
+
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/webdemo}
+spring.datasource.username=${DB_USERNAME:root}
+spring.datasource.password=${DB_PASSWORD}
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.properties.hibernate.enable_lazy_load_no_trans=true
+
+# HS512 cần key tối thiểu 64 byte, tạo bằng: openssl rand -base64 64 | tr -d '\n'
+jwt.signerKey=${JWT_SIGNER_KEY}
+
+# Tài khoản tạo lúc khởi động lần đầu; để trống thì không tạo
+app.admin.password=${ADMIN_PASSWORD:}
+app.demo-user.password=${DEMO_USER_PASSWORD:}
+
+# Đăng nhập Google (bỏ comment nếu dùng)
+#spring.security.oauth2.client.registration.google.client-id=${GOOGLE_CLIENT_ID}
+#spring.security.oauth2.client.registration.google.client-secret=${GOOGLE_CLIENT_SECRET}
+
+server.error.include-stacktrace=never
+server.error.include-message=never
+
+spring.servlet.multipart.max-file-size=10MB
+spring.servlet.multipart.max-request-size=10MB
+upload.path=uploads
+spring.web.resources.static-locations=file:${upload.path}/,classpath:/static/
