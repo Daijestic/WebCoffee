@@ -5,22 +5,26 @@ Website quản lý và bán hàng cho quán cà phê, viết bằng Spring Boot 
 ## Chức năng
 
 **Khách hàng**
-- Đăng ký, đăng nhập, đăng xuất, xem hồ sơ cá nhân
-- Xem thực đơn theo loại món, xem chi tiết món
-- Thêm món vào giỏ hàng (lưu trên trình duyệt)
+- Đăng ký, đăng nhập, sửa hồ sơ, đổi mật khẩu, đổi ảnh đại diện
+- Xem thực đơn theo loại món, xem chi tiết và chọn size
+- Giỏ hàng lưu trên server; đặt hàng, thanh toán khi nhận hàng; xem lịch sử đơn
 
 **Quản trị viên**
-- Món: xem, thêm, sửa, xóa, tải ảnh lên, tìm kiếm và lọc theo loại
-- Người dùng: xem, thêm, sửa, xóa, tìm kiếm, gán quyền
+- Món (giá theo size, ảnh), người dùng, nhân viên
+- Đơn hàng: lọc, xem chi tiết, đổi trạng thái, xóa
+- Kho: nguyên liệu, phiếu nhập, phiếu xuất (tự cập nhật tồn kho)
+- Ca làm việc và lịch làm việc
+- Báo cáo: doanh thu theo thời gian, theo loại món, món bán chạy
 
-> Đặt hàng và quản lý hóa đơn **chưa hoàn thành**, xem [Giới hạn hiện tại](#giới-hạn-hiện-tại).
+**Xử lý đặt hàng:** người mua, số lượng, giá và phí ship đều lấy từ server. Tạo đơn và xóa giỏ nằm trong một transaction, có khóa để hai yêu cầu đồng thời không tạo hai đơn. Đơn hàng lưu giá tại thời điểm đặt.
 
 ## Bảo mật
 
 - Đăng nhập bằng form và session với Spring Security; mật khẩu băm bằng BCrypt.
-- Phân quyền theo URL: `/admin`, `/products`, `/staff` chỉ cho `ADMIN`; `/thanhtoan`, `/user` chỉ cho `USER`.
+- Phân quyền theo URL: `/admin`, `/products`, `/staff` chỉ cho `ADMIN`; `/thanhtoan`, `/user` và trang hồ sơ chỉ cho `USER`.
 - Các lỗi đã phát hiện và sửa:
   - Người đăng ký tự gán được quyền `ADMIN` hoặc ghi đè khách hàng khác → dùng DTO đăng ký riêng, không nhận `id`, `roles`, điểm.
+  - Có thể đặt hàng hoặc sửa hồ sơ của người khác bằng cách đổi `id` → luôn lấy người dùng từ phiên đăng nhập.
   - `/staff` bị công khai do sai thứ tự rule → đặt rule hạn chế lên trước.
   - Xóa món qua API không cần quyền `ADMIN` → đã giới hạn.
   - Bỏ trống mật khẩu khi sửa người dùng sẽ lưu mật khẩu rỗng → giữ mật khẩu cũ.
@@ -57,7 +61,7 @@ Cần có JDK 23, Maven và MySQL 8. Các lệnh dưới đây dùng cho Bash (t
 **1. Tạo cơ sở dữ liệu.** Các bảng được tự tạo khi ứng dụng khởi động.
 
 ```bash
-mysql -u root -p -e "CREATE DATABASE webdemo CHARACTER SET utf8mb4;"
+mysql -u root -p -e "CREATE DATABASE webcoffee CHARACTER SET utf8mb4;"
 ```
 
 **2. Tạo tệp cấu hình từ tệp mẫu.**
@@ -72,15 +76,17 @@ cp src/main/resources/application.properties.example src/main/resources/applicat
 |---|---|---|
 | `DB_PASSWORD` | Có | Mật khẩu MySQL |
 | `JWT_SIGNER_KEY` | Có | Khóa ký JWT, tối thiểu 64 byte |
-| `DB_URL`, `DB_USERNAME` | Không | Mặc định là `webdemo` trên `localhost:3306` và `root` |
+| `DB_URL`, `DB_USERNAME` | Không | Mặc định là `webcoffee` trên `localhost:3306` và `root` |
 | `ADMIN_PASSWORD` | Không | Có giá trị thì tạo tài khoản `admin` |
 | `DEMO_USER_PASSWORD` | Không | Có giá trị thì tạo tài khoản `user` |
+| `DEMO_DATA` | Không | `true` thì thêm thực đơn mẫu khi cơ sở dữ liệu chưa có món |
 
 ```bash
 export DB_PASSWORD='<mật khẩu MySQL>'
 export JWT_SIGNER_KEY="$(openssl rand -base64 64 | tr -d '\n')"
 export ADMIN_PASSWORD='<tự chọn>'
 export DEMO_USER_PASSWORD='<tự chọn>'
+export DEMO_DATA=true
 ```
 
 Tài khoản `admin` và `user` **chỉ dùng để thử trên máy cá nhân**.
@@ -101,13 +107,18 @@ Nếu dùng JDK 21, thêm `-Djava.version=21` vào lệnh `mvn`.
 mvn test
 ```
 
-Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. Hiện có 9 test tích hợp trong `SecurityTest`, tập trung vào bảo mật: đăng ký, phân quyền, CSRF, mật khẩu và upload. Chưa có test cho phần nghiệp vụ.
+Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. Hiện có 18 test tích hợp:
+
+- `SecurityTest` (11): đăng ký, phân quyền, CSRF, mật khẩu, hồ sơ, upload.
+- `OrderTest` (7): giá và giỏ hàng lấy từ server, đặt hàng đồng thời, giữ giá cũ, lọc đơn, báo cáo.
+
+Chưa có test cho kho, ca làm việc và lịch làm việc.
 
 ## Giới hạn hiện tại
 
-- **Đặt hàng:** có giao diện thanh toán, entity và một phần service, nhưng chưa có controller nhận đơn; giỏ hàng chưa nối với trang thanh toán.
-- **Quản trị:** các mục đơn hàng, danh mục, báo cáo và cài đặt mới có trên menu.
-- **Dữ liệu mẫu:** chưa có. Trang khách hàng lọc món theo ID loại cố định trong mã, nên thực đơn trống trên cơ sở dữ liệu mới.
-- **Kho, ca làm việc, nhà cung cấp:** mới có entity.
+- **Thanh toán:** chỉ có thanh toán khi nhận hàng, chưa có thanh toán online và mã giảm giá.
+- **Kho:** chưa tự trừ nguyên liệu khi bán hàng; chưa có trang thêm nhà cung cấp (dữ liệu mẫu có sẵn một).
+- **Nhân viên:** có vai trò `STAFF` nhưng chưa có trang riêng; đặt món tại quán mới có trang xem món.
+- **Điểm tích lũy:** có trường dữ liệu, chưa có cách cộng điểm.
 - **JWT:** đã có mã tạo và kiểm tra token, nhưng chưa có endpoint cấp token dùng được.
-- **Google/Facebook:** đã có mã, mặc định tắt và chưa được kiểm thử.
+- **Google/Facebook, Power BI:** đã có mã, mặc định tắt và chưa được kiểm thử.
