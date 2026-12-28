@@ -25,13 +25,5 @@ public class StaffReponse {
 
     private String username;
 
-    private Set<String> roles;
-
-    private List<HoaDonEntity> hoaDon;
-
-    private List<CaLamViecEntity> listCaLamViec;
-
-    private List<PhieuNhapKhoEntity> listPhieuNhapKho;
-
-    private List<PhieuXuatKhoEntity> listPhieuXuatKho;
+    private String role;
 }

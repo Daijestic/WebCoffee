@@ -1,11 +1,8 @@
 package com.javaweb.config;
 
-import com.javaweb.entity.KhachHangEntity;
-import com.javaweb.entity.NhanVienEntity;
-import com.javaweb.entity.TaiKhoanEntity;
+import com.javaweb.entity.UserEntity;
 import com.javaweb.enums.Role;
-import com.javaweb.repository.KhachHangRepository;
-import com.javaweb.repository.NhanVienRepository;
+import com.javaweb.repository.UserRepository;
 import com.javaweb.repository.TaiKhoanRespository;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -31,10 +28,7 @@ public class ApplicationInitConfig {
     TaiKhoanRespository taiKhoanRespository;
 
     @Autowired
-    NhanVienRepository nhanVienRepository;
-
-    @Autowired
-    KhachHangRepository khachHangRepository;
+    UserRepository userRepository;
 
     // Không có mật khẩu mặc định: để trống thì không tạo tài khoản
     @Value("${app.admin.password:}")
@@ -48,29 +42,22 @@ public class ApplicationInitConfig {
         return args -> {
             if (adminPassword.isBlank()) {
                 log.warn("app.admin.password is not set, skip creating admin account");
-            } else if (!taiKhoanRespository.existsByUsername("admin")) {
-                HashSet<String> roles = new HashSet<>();
-                roles.add(Role.ADMIN.name());
+            } else if (!taiKhoanRespository.existsByDangNhap("admin")) {
 
-                NhanVienEntity nhanVienEntity = new NhanVienEntity();
-                TaiKhoanEntity taiKhoanEntity = new TaiKhoanEntity();
-                taiKhoanEntity.setUsername("admin");
-                taiKhoanEntity.setPassword(passwordEncoder.encode(adminPassword));
-                taiKhoanEntity.setRoles(roles);
-                nhanVienEntity.setTaiKhoan(taiKhoanEntity);
-                nhanVienRepository.save(nhanVienEntity);
+                UserEntity userEntity = new UserEntity();
+                userEntity.setDangNhap("admin");
+                userEntity.setMatKhau(passwordEncoder.encode(adminPassword));
+                userEntity.setLoaiUser(Role.ADMIN.name()); // Đảm bảo không null
+                userRepository.save(userEntity);
                 log.info("admin account has been created");
             }
-            if (!demoUserPassword.isBlank() && !taiKhoanRespository.existsByUsername("user")) {
-                KhachHangEntity khachHangEntity = new KhachHangEntity();
-                TaiKhoanEntity taiKhoanEntity2 = new TaiKhoanEntity();
-                taiKhoanEntity2.setUsername("user");
-                taiKhoanEntity2.setPassword(passwordEncoder.encode(demoUserPassword));
-                HashSet<String> roles2 = new HashSet<>();
-                roles2.add(Role.USER.name());
-                taiKhoanEntity2.setRoles(roles2);
-                khachHangEntity.setTaiKhoan(taiKhoanEntity2);
-                khachHangRepository.save(khachHangEntity);
+            if (!demoUserPassword.isBlank() && !taiKhoanRespository.existsByDangNhap("user")) {
+                
+                UserEntity userEntity = new UserEntity();
+                userEntity.setDangNhap("user");
+                userEntity.setMatKhau(passwordEncoder.encode(demoUserPassword));
+                userEntity.setLoaiUser(Role.USER.name()); // Đảm bảo không null
+                userRepository.save(userEntity);
                 log.info("demo user account has been created");
             }
         };

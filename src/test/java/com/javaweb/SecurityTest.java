@@ -1,12 +1,11 @@
 package com.javaweb;
 
 import com.javaweb.dto.request.UserRequest;
-import com.javaweb.entity.TaiKhoanEntity;
+import com.javaweb.entity.UserEntity;
 import com.javaweb.exception.ApplicationException;
 import com.javaweb.model.FileUploads;
-import com.javaweb.repository.KhachHangRepository;
-import com.javaweb.repository.TaiKhoanRespository;
-import com.javaweb.service.KhachHangService;
+import com.javaweb.repository.UserRepository;
+import com.javaweb.service.UsersService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,8 +34,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "spring.config.location=optional:classpath:/none/",
-        "spring.datasource.url=jdbc:h2:mem:test;MODE=MySQL",
+        "spring.datasource.url=jdbc:h2:mem:security;MODE=MySQL",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl",
         "spring.jpa.properties.hibernate.enable_lazy_load_no_trans=true",
         "jwt.signerKey=test-only-key-test-only-key-test-only-key-test-only-key-test-only-key"
 })
@@ -52,9 +52,8 @@ class SecurityTest {
     }
 
     @Autowired MockMvc mvc;
-    @Autowired KhachHangService khachHangService;
-    @Autowired KhachHangRepository khachHangRepository;
-    @Autowired TaiKhoanRespository taiKhoanRespository;
+    @Autowired UsersService usersService;
+    @Autowired UserRepository userRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired FileUploads fileUploads;
     @Autowired ObjectMapper objectMapper;
@@ -66,22 +65,22 @@ class SecurityTest {
 
     @Test
     void noDefaultAccounts() {
-        assertThat(taiKhoanRespository.existsByUsername("admin")).isFalse();
-        assertThat(taiKhoanRespository.existsByUsername("user")).isFalse();
+        assertThat(userRepository.findByDangNhap("admin").isPresent()).isFalse();
+        assertThat(userRepository.findByDangNhap("user").isPresent()).isFalse();
     }
 
     @Test
     void registerIgnoresPrivilegedFields() throws Exception {
         register("{\"username\":\"victim\",\"password\":\"password1\",\"hoTen\":\"Victim\"}");
-        Long victimId = taiKhoanRespository.findByUsername("victim").orElseThrow().getKhachHang().getId();
+        Long victimId = userRepository.findByDangNhap("victim").orElseThrow().getIdUser();
 
         register("{\"id\":\"" + victimId + "\",\"username\":\"attacker\",\"password\":\"password1\","
                 + "\"hoTen\":\"Attacker\",\"roles\":[\"ADMIN\"],\"diemTichLuy\":9999}");
 
-        TaiKhoanEntity attacker = taiKhoanRespository.findByUsername("attacker").orElseThrow();
-        assertThat(attacker.getRoles()).containsExactly("USER");
-        assertThat(attacker.getKhachHang().getDiemTichLuy()).isNull();
-        assertThat(khachHangRepository.findById(victimId).orElseThrow().getHoTen()).isEqualTo("Victim");
+        UserEntity attacker = userRepository.findByDangNhap("attacker").orElseThrow();
+        assertThat(attacker.getLoaiUser()).isEqualTo("USER");
+        assertThat(attacker.getDiemTichLuy()).isNull();
+        assertThat(userRepository.findById(victimId).orElseThrow().getHoTen()).isEqualTo("Victim");
     }
 
     @Test
@@ -120,21 +119,54 @@ class SecurityTest {
     void blankPasswordOnUpdateKeepsOldPassword() throws Exception {
         register("{\"username\":\"editme\",\"password\":\"password1\"}");
         UserRequest request = new UserRequest();
-        request.setId(taiKhoanRespository.findByUsername("editme").orElseThrow().getKhachHang().getId().toString());
+        request.setId(userRepository.findByDangNhap("editme").orElseThrow().getIdUser().toString());
         request.setUsername("editme");
         request.setPassword("");
         request.setRoles(Set.of("USER"));
-        khachHangService.update(request);
+        usersService.update(request);
 
-        String hash = taiKhoanRespository.findByUsername("editme").orElseThrow().getPassword();
+        String hash = userRepository.findByDangNhap("editme").orElseThrow().getMatKhau();
         assertThat(passwordEncoder.matches("password1", hash)).isTrue();
         assertThat(passwordEncoder.matches("", hash)).isFalse();
     }
 
     @Test
+    void profileChangesOnlyAffectLoggedInUser() throws Exception {
+        register("{\"username\":\"owner1\",\"password\":\"password1\",\"hoTen\":\"Owner\"}");
+        register("{\"username\":\"other1\",\"password\":\"password1\",\"hoTen\":\"Other\"}");
+        String ownerId = userRepository.findByDangNhap("owner1").orElseThrow().getIdUser().toString();
+
+        mvc.perform(post("/cap-nhat-ho-so").with(user("other1").roles("USER")).with(csrf())
+                .param("id", ownerId).param("username", "owner1").param("hoTen", "Hacked"));
+        mvc.perform(post("/doi-mat-khau").with(user("other1").roles("USER")).with(csrf())
+                .param("id", ownerId).param("username", "owner1").param("currentPassword", "password1")
+                .param("newPassword", "password2").param("confirmPassword", "password2"));
+
+        UserEntity owner = userRepository.findByDangNhap("owner1").orElseThrow();
+        assertThat(owner.getHoTen()).isEqualTo("Owner");
+        assertThat(passwordEncoder.matches("password1", owner.getMatKhau())).isTrue();
+        assertThat(userRepository.findByDangNhap("other1").orElseThrow().getHoTen()).isEqualTo("Hacked");
+    }
+
+    @Test
+    void adminFormRoleIsStoredWithoutPrefixAndUnknownRoleIsRejected() throws Exception {
+        mvc.perform(post("/admin/users/add").with(user("a").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"staff1\",\"password\":\"password1\",\"roles\":[\"ROLE_STAFF\"]}"))
+                .andExpect(status().isCreated());
+        assertThat(userRepository.findByDangNhap("staff1").orElseThrow().getLoaiUser()).isEqualTo("STAFF");
+
+        mvc.perform(post("/admin/users/add").with(user("a").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"staff2\",\"password\":\"password1\",\"roles\":[\"BOSS\"]}"))
+                .andExpect(status().isBadRequest());
+        assertThat(userRepository.findByDangNhap("staff2")).isEmpty();
+    }
+
+    @Test
     void passwordHashIsNeverSerialized() throws Exception {
-        TaiKhoanEntity taiKhoan = new TaiKhoanEntity();
-        taiKhoan.setPassword("secret-hash");
+        UserEntity taiKhoan = new UserEntity();
+        taiKhoan.setMatKhau("secret-hash");
         assertThat(objectMapper.writeValueAsString(taiKhoan)).doesNotContain("secret-hash");
     }
 

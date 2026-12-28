@@ -1,13 +1,11 @@
 package com.javaweb.config;
 
-import com.javaweb.service.impl.CustomUserDetailService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,8 +15,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -41,9 +37,6 @@ public class SecurityConfig {
     @Value("${jwt.signerKey}")
     String signerKey;
 
-    @Autowired
-    CustomUserDetailService customUserDetailService;
-
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity httpSecurity,
                                            ObjectProvider<ClientRegistrationRepository> clientRegistrations) throws Exception {
@@ -51,8 +44,9 @@ public class SecurityConfig {
                 // Spring dùng rule khớp ĐẦU TIÊN: rule hạn chế phải đứng trước "/*"
                 requests.requestMatchers("/admin/**", "/products/**", "/staff/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/mon/**").hasRole("ADMIN")
-                        .requestMatchers("/user/**", "/thanhtoan/**").hasRole("USER")
-                        .requestMatchers("/*", "/webbuy/**").permitAll()
+                        .requestMatchers("/user/**", "/thanhtoan/**", "/ho-so", "/cap-nhat-ho-so",
+                                "/cap-nhat-avatar", "/doi-mat-khau").hasRole("USER")
+                        .requestMatchers("/*", "/webbuy/**", "/caphe/**", "/Xemtatca/**").permitAll()
                         .anyRequest().authenticated())
                 .formLogin(login ->
                         login.loginPage("/login")
@@ -116,11 +110,6 @@ public class SecurityConfig {
                 .withSecretKey(secretKeySpec)
                 .macAlgorithm(MacAlgorithm.HS512)
                 .build();
-    }
-
-    @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(10);
     }
 
     @Bean

@@ -2,10 +2,12 @@
 # rồi khai báo các biến môi trường bên dưới. Không ghi secret thật vào file này.
 server.port=8081
 
-spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/webdemo}
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/webcoffee}
 spring.datasource.username=${DB_USERNAME:root}
 spring.datasource.password=${DB_PASSWORD}
 spring.jpa.hibernate.ddl-auto=update
+# Bắt buộc: tên cột trong entity (ID_HoaDon, ...) phải giữ nguyên
+spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
 spring.jpa.properties.hibernate.enable_lazy_load_no_trans=true
 
 # HS512 cần key tối thiểu 64 byte, tạo bằng: openssl rand -base64 64 | tr -d '\n'
@@ -14,6 +16,8 @@ jwt.signerKey=${JWT_SIGNER_KEY}
 # Tài khoản tạo lúc khởi động lần đầu; để trống thì không tạo
 app.admin.password=${ADMIN_PASSWORD:}
 app.demo-user.password=${DEMO_USER_PASSWORD:}
+# true: thêm thực đơn mẫu nếu cơ sở dữ liệu chưa có món
+app.demo-data=${DEMO_DATA:false}
 
 # Đăng nhập Google (bỏ comment nếu dùng)
 #spring.security.oauth2.client.registration.google.client-id=${GOOGLE_CLIENT_ID}

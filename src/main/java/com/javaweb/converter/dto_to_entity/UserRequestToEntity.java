@@ -1,14 +1,14 @@
 package com.javaweb.converter.dto_to_entity;
 
+import com.javaweb.enums.Role;
 import com.javaweb.dto.request.UserRequest;
-import com.javaweb.entity.KhachHangEntity;
-import com.javaweb.entity.TaiKhoanEntity;
-import com.javaweb.repository.KhachHangRepository;
+import com.javaweb.entity.UserEntity;
+import com.javaweb.repository.UserRepository;
 import com.javaweb.repository.TaiKhoanRespository;
-import com.javaweb.service.impl.KhachHangServiceImpl;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
 
 @Component
 public class UserRequestToEntity {
@@ -17,23 +17,27 @@ public class UserRequestToEntity {
     ModelMapper modelMapper;
 
     @Autowired
-    KhachHangRepository khachHangRepository;
+    UserRepository userRepository;
 
     @Autowired
     TaiKhoanRespository taiKhoanRespository;
 
-    public KhachHangEntity userRequestToEntity(UserRequest userRequest){
-        KhachHangEntity khachHangEntity = khachHangRepository.findById(Long.parseLong(userRequest.getId()))
+    public UserEntity userRequestToEntity(UserRequest userRequest){
+        UserEntity userEntity = userRepository.findById(Long.parseLong(userRequest.getId()))
                 .orElse(null);
-        TaiKhoanEntity taiKhoanEntity = taiKhoanRespository.findByUsername(userRequest.getUsername()).get();
         if (userRequest.getPassword() != null) {
-            taiKhoanEntity.setPassword(userRequest.getPassword());
+            userEntity.setMatKhau(userRequest.getPassword());
         }
-        taiKhoanEntity.setUsername(userRequest.getUsername());
-        taiKhoanEntity.setRoles(userRequest.getRoles());
-        taiKhoanRespository.save(taiKhoanEntity);
-        khachHangEntity.setTaiKhoan(taiKhoanEntity);
-        modelMapper.map(userRequest,khachHangEntity);
-        return khachHangEntity;
+        userEntity.setDangNhap(userRequest.getUsername());
+        // Không gửi vai trò thì giữ nguyên vai trò cũ
+        if (userRequest.getRoles() != null && !userRequest.getRoles().isEmpty()) {
+            userEntity.setLoaiUser(Role.parse(userRequest.getRoles().iterator().next()).name());
+        }
+        String avatar = userEntity.getAvatar();
+        modelMapper.map(userRequest,userEntity);
+        if (userRequest.getAvatar() == null) {
+            userEntity.setAvatar(avatar);
+        }
+        return userEntity;
     }
 }

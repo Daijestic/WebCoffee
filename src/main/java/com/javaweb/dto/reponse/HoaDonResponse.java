@@ -8,11 +8,21 @@ import java.util.List;
 
 @Getter
 @Setter
-@Builder
 public class HoaDonResponse {
+    private Long idHoaDon;
     private Date ngayGioLapHoaDon;
     private Long giamGia;
     private String phuongThucThanhToan;
     private String trangThai;
+    private String tenNguoiNhan;
+    private String sdtNguoiNhan;
+    private String diaChi;
+    private String ghiChu;
+    private Long phiShip;
+    private String hinhThuc;
+    private Long diemDaDung;
+    private Long tongTien;
+    private Long idUser;
+    private String tenUser;
     private List<ChiTietHoaDonResponse> products;
 }
