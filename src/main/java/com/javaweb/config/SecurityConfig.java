@@ -1,22 +1,21 @@
 package com.javaweb.config;
 
-import com.javaweb.service.impl.CustomUserDetailService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -35,29 +34,19 @@ import java.io.IOException;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class SecurityConfig {
 
-    public final String[] PUBLIC_URL = {"/user/**", "/users", "/css/**",
-                                        "/js/**", "/images/**", "/web/**","/webbuy/**",
-                                        "/login"};
-    public final String[] PRIVATE_URL = {"/staff"};
-
     @Value("${jwt.signerKey}")
     String signerKey;
 
-    @Autowired
-    CustomUserDetailService customUserDetailService;
-
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity httpSecurity) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity httpSecurity,
+                                           ObjectProvider<ClientRegistrationRepository> clientRegistrations) throws Exception {
         httpSecurity.authorizeHttpRequests(requests ->
-                requests.requestMatchers("/*").permitAll()
-                        .requestMatchers("/webbuy/**").permitAll()
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/admin/users/**").hasRole("ADMIN")
-                        .requestMatchers("/products/**").hasRole("ADMIN")
-                        .requestMatchers("/products/update/{id}").hasRole("ADMIN")
-                        .requestMatchers("/user/**").hasRole("USER")
-                        .requestMatchers("/thanhtoan").hasRole("USER")
-                        .requestMatchers("/thanhtoan/**").hasRole("USER")
+                // Spring dùng rule khớp ĐẦU TIÊN: rule hạn chế phải đứng trước "/*"
+                requests.requestMatchers("/admin/**", "/products/**", "/staff/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/mon/**").hasRole("ADMIN")
+                        .requestMatchers("/user/**", "/thanhtoan/**", "/ho-so", "/cap-nhat-ho-so",
+                                "/cap-nhat-avatar", "/doi-mat-khau").hasRole("USER")
+                        .requestMatchers("/*", "/webbuy/**", "/caphe/**", "/Xemtatca/**").permitAll()
                         .anyRequest().authenticated())
                 .formLogin(login ->
                         login.loginPage("/login")
@@ -75,14 +64,18 @@ public class SecurityConfig {
                         .deleteCookies("JSESSIONID")
                         .permitAll()
                 )
-                .oauth2Login(oauth2 -> oauth2
-                        .loginPage("/login")
-                        .defaultSuccessUrl("/datdouong", true)
-                        .failureUrl("/login?error=true")
-                )
                 .csrf(csrf ->
-                        csrf.ignoringRequestMatchers("/dangky", "/admin/users/add")
+                        csrf.ignoringRequestMatchers("/dangky")
                                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()));
+
+        // Chỉ bật đăng nhập Google/Facebook khi đã cấu hình client-id/client-secret
+        if (clientRegistrations.getIfAvailable() != null) {
+            httpSecurity.oauth2Login(oauth2 -> oauth2
+                    .loginPage("/login")
+                    .defaultSuccessUrl("/datdouong", true)
+                    .failureUrl("/login?error=true")
+            );
+        }
 
         // Chỉ bật oauth2ResourceServer khi cần thiết
         if (signerKey != null && !signerKey.isEmpty()) {
@@ -120,14 +113,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(10);
-    }
-
-    @Bean
     WebSecurityCustomizer webSecurityCustomizer() {
-        return (webSecurity) -> webSecurity.debug(true)
-            .ignoring()
+        return (webSecurity) -> webSecurity.ignoring()
             .requestMatchers("/static/**", "/templates/**", 
                 "/css/**", "/image/**", "/web/**", "/favicon.ico", "/images/**", "/js/**");
     }
