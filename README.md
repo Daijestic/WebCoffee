@@ -169,7 +169,7 @@ Caddy tự xin chứng chỉ HTTPS và là dịch vụ duy nhất mở cổng ra
 mvn test
 ```
 
-Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. GitHub Actions chạy test ở mỗi lần push, sau đó dựng ứng dụng bằng Docker Compose và đi hết luồng đặt hàng qua REST API trên MySQL thật. Hiện có 41 test tích hợp:
+Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. GitHub Actions chạy test ở mỗi lần push, đồng thời dựng ứng dụng bằng Docker Compose và đi hết luồng đặt hàng qua REST API trên MySQL thật. Hiện có 41 test tích hợp:
 
 - `SecurityTest` (11): đăng ký, phân quyền, CSRF, mật khẩu, hồ sơ, upload.
 - `OrderTest` (7): giá và giỏ hàng lấy từ server, đặt hàng đồng thời, giữ giá cũ, lọc đơn, báo cáo.
@@ -180,7 +180,7 @@ Chưa có test cho ca làm việc và lịch làm việc.
 
 ## Giới hạn hiện tại
 
-- **VNPAY:** đã kiểm tra bằng dữ liệu tự ký theo tài liệu, chưa chạy với tài khoản sandbox thật. Hoàn tiền phải làm thủ công.
+- **VNPAY:** mới kiểm tra bằng dữ liệu tự ký, chưa chạy với tài khoản sandbox thật. Hoàn tiền phải làm thủ công.
 - **Công thức:** mới sửa được qua REST API, chưa có trang quản trị. Món chưa có công thức thì không trừ kho.
 - **Kho:** chưa có trang thêm nhà cung cấp (dữ liệu mẫu có sẵn một); xóa phiếu nhập/xuất không đổi tồn kho.
 - **Nhân viên:** có vai trò `STAFF` nhưng chưa có trang riêng; đặt món tại quán mới có trang xem món.
