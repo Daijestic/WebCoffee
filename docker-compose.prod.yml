@@ -1,0 +1,39 @@
+# Triển khai trên máy chủ: docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+# Chỉ Caddy mở cổng ra ngoài; ứng dụng và MySQL nằm trong mạng nội bộ của Docker.
+services:
+  db:
+    restart: unless-stopped
+
+  app:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      # Đọc địa chỉ và giao thức gốc từ header do Caddy gửi. Chỉ an toàn vì ứng dụng không mở cổng trực tiếp
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      VNPAY_RETURN_URL: https://${DOMAIN}/vnpay-return
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?Hãy đặt DOMAIN trong tệp .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:
