@@ -272,6 +272,7 @@
             <select class="filter-select" id="paymentMethodFilter">
                 <option value="">Tất cả</option>
                 <option value="Tiền mặt">Tiền mặt</option>
+                <option value="VNPAY">VNPAY</option>
             </select>
         </div>
         <button class="filter-btn" id="applyFilterBtn">Áp dụng</button>
@@ -352,7 +353,7 @@
                     <button class="btn btn-warning edit-btn" th:data-id="${hoaDon.idHoaDon}">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button class="btn btn-danger delete-btn" th:data-id="${hoaDon.idHoaDon}" th:disabled="${hoaDon.trangThai == 'HOÀN THÀNH'}">
+                    <button class="btn btn-danger delete-btn" th:data-id="${hoaDon.idHoaDon}" th:disabled="${!hoaDon.coTheXoa}">
                         <i class="fas fa-trash"></i>
                     </button>
                 </td>

@@ -1,5 +1,10 @@
 package com.javaweb.controller;
 
+import java.util.HashMap;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import jakarta.servlet.http.HttpServletRequest;
+import com.javaweb.service.VnPayService;
+import com.javaweb.service.PaymentService;
 import com.javaweb.exception.ApplicationException;
 import com.javaweb.dto.reponse.ProductResponse;
 import com.javaweb.dto.reponse.UserResponse;
@@ -29,6 +34,10 @@ public class WebBuyController {
 
     @Autowired
     private HoaDonService hoaDonService;
+    @Autowired
+    private PaymentService paymentService;
+    @Autowired
+    private VnPayService vnPayService;
 
     @GetMapping("/Xemtatca/{loaiMon}")
     public String chiTietLoai(@PathVariable String loaiMon,
@@ -76,6 +85,7 @@ public class WebBuyController {
         } else {
             System.out.println("Không có người dùng đăng nhập.");
         }
+        model.addAttribute("vnpayEnabled", vnPayService.isEnabled());
         return "webbuy/thanhtoan";
     }
 
@@ -94,6 +104,7 @@ public class WebBuyController {
             UserResponse khachHang = usersService.findByUsername(username);
 
             if (khachHang != null) {
+                khachHang.setListHoaDon(hoaDonService.findByUser(khachHang.getId()));
                 model.addAttribute("user", khachHang); // Gửi thông tin khách hàng vào model
             } else {
                 System.out.println("Không tìm thấy khách hàng liên kết với tài khoản này.");
@@ -162,10 +173,36 @@ public class WebBuyController {
     public ResponseEntity<?> datHang(@RequestBody InvoiceRequest request, Principal principal) {
         try {
             Long orderId = hoaDonService.createInvoice(principal.getName(), request);
-            return ResponseEntity.ok(Map.of("success", true, "orderId", orderId));
+            Map<String, Object> response = new HashMap<>(Map.of("success", true, "orderId", orderId));
+            if ("VNPAY".equals(request.getPaymentMethod())) {
+                response.put("paymentUrl", "/thanhtoan/vnpay/" + orderId);
+            }
+            return ResponseEntity.ok(response);
         } catch (ApplicationException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getErrorCode().getMessage()));
         }
+    }
+
+    @GetMapping("/thanhtoan/vnpay/{orderId}")
+    public String thanhToanVnPay(@PathVariable Long orderId, Principal principal, HttpServletRequest request,
+                                 RedirectAttributes redirectAttributes) {
+        try {
+            return "redirect:" + paymentService.createPaymentUrl(principal.getName(), orderId, request.getRemoteAddr());
+        } catch (ApplicationException e) {
+            redirectAttributes.addFlashAttribute("error", e.getErrorCode().getMessage());
+            return "redirect:/ho-so";
+        }
+    }
+
+    // VNPAY đưa khách về đây. Dữ liệu có chữ ký nên xử lý được cả khi IPN chưa tới (ví dụ khi chạy ở localhost)
+    @GetMapping("/vnpay-return")
+    public String vnPayReturn(@RequestParam Map<String, String> params, RedirectAttributes redirectAttributes) {
+        switch (paymentService.confirm(params)) {
+            case SUCCESS, ALREADY_CONFIRMED -> redirectAttributes.addFlashAttribute("success", "Thanh toán thành công!");
+            case PAYMENT_FAILED -> redirectAttributes.addFlashAttribute("error", "Thanh toán chưa hoàn tất, bạn có thể thanh toán lại.");
+            default -> redirectAttributes.addFlashAttribute("error", "Thông tin thanh toán không hợp lệ!");
+        }
+        return "redirect:/ho-so";
     }
 
     // Lịch sử đơn hàng nằm trong trang hồ sơ

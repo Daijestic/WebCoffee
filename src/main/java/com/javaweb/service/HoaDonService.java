@@ -1,5 +1,6 @@
 package com.javaweb.service;
 
+import org.springframework.data.domain.Pageable;
 import java.util.Map;
 import java.time.LocalDate;
 import com.javaweb.dto.reponse.HoaDonResponse;
@@ -13,8 +14,15 @@ public interface HoaDonService {
     Long createInvoice(String username, InvoiceRequest invoiceRequest);
     Page<HoaDonResponse> getAllInvoice(Integer pageNo);
     HoaDonResponse getInvoiceById(Long id);
-    Page<HoaDonResponse> findByTrangThai(String trangThai, Integer pageNo);
-    void updateStatus(HoaDonRequest hoaDonRequest);
+    HoaDonResponse updateStatus(HoaDonRequest hoaDonRequest);
+
+    List<HoaDonResponse> findByUser(Long idUser);
+
+    Page<HoaDonResponse> findOwn(String username, Pageable pageable);
+
+    HoaDonResponse findOwn(String username, Long id);
+
+    Map<String, Long> countAllByStatus();
     Page<HoaDonResponse> filter(String search, String status, LocalDate from, LocalDate to, String payment, Integer pageNo);
     Map<String, Long> getStats(String status, LocalDate from, LocalDate to, String payment);
     void deleteHoaDon(Long idHoaDon);

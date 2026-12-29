@@ -1,3 +1,8 @@
+// Dữ liệu do khách nhập phải được escape trước khi đưa vào innerHTML
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     // Modal elements
     const nguyenLieuModal = document.getElementById('nguyenLieuModal');
@@ -235,7 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <td>${item.donViTinh}</td>
                     <td>${formatCurrency(item.giaTien)}</td>
                     <td>${item.idUser}</td>
-                    <td>${item.tenUser}</td>
+                    <td>${escapeHtml(item.tenUser)}</td>
                 `;
                 historyTableBody.appendChild(row);
             }

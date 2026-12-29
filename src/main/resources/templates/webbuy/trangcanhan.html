@@ -299,6 +299,9 @@
                         <div>
                             <span>Phương thức thanh toán: </span>
                             <span th:text="${hoaDon.phuongThucThanhToan}">Tiền mặt</span>
+                            <span th:text="${hoaDon.ngayThanhToan != null ? '(đã thanh toán)' : '(chưa thanh toán)'}"></span>
+                            <a th:if="${hoaDon.phuongThucThanhToan == 'VNPAY' && hoaDon.ngayThanhToan == null && hoaDon.trangThai == 'CHỜ XÁC NHẬN'}"
+                               th:href="@{/thanhtoan/vnpay/{id}(id=${hoaDon.idHoaDon})}">Thanh toán ngay</a>
                         </div>
                         <div class="order-total">
                             <span>Tổng tiền: </span>

@@ -355,6 +355,10 @@
                         <input type="radio" id="cod" name="paymentMethod" value="COD" checked />
                         <label for="cod">Thanh toán khi nhận hàng (COD)</label>
                     </div>
+                    <div class="payment-option" th:if="${vnpayEnabled}">
+                        <input type="radio" id="vnpay" name="paymentMethod" value="VNPAY" />
+                        <label for="vnpay">Thanh toán online qua VNPAY</label>
+                    </div>
                 </div>
             </div>
         </div>
@@ -769,10 +773,10 @@
             });
             const data = await response.json();
             if (data.success) {
-                alert('Đặt hàng thành công!');
+                if (!data.paymentUrl) alert('Đặt hàng thành công!');
                 localStorage.removeItem('cartItems');
                 sessionStorage.removeItem('cartItems');
-                window.location.href = '/ho-so';
+                window.location.href = data.paymentUrl || '/ho-so';
             } else {
                 alert('Đặt hàng thất bại: ' + (data.message || ''));
                 placeOrderBtn.disabled = false;

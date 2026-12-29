@@ -1,5 +1,6 @@
 package com.javaweb.service.impl;
 
+import com.javaweb.repository.CongThucRepository;
 import com.javaweb.exception.ErrorCode;
 import com.javaweb.exception.ApplicationException;
 import com.javaweb.repository.ChiTietHoaDonRepository;
@@ -35,6 +36,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Autowired
     MonRepository monRepository;
+    @Autowired
+    CongThucRepository congThucRepository;
 
     @Autowired
     ChiTietHoaDonRepository chiTietHoaDonRepository;
@@ -74,6 +77,7 @@ public class ProductServiceImpl implements ProductService {
         if (chiTietHoaDonRepository.existsByIdMonId(id)) {
             throw new ApplicationException(ErrorCode.MON_HAS_ORDER);
         }
+        congThucRepository.deleteAll(congThucRepository.findByIdMonIn(List.of(id)));
         monRepository.deleteById(id);
     }
 
@@ -96,7 +100,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductResponse getProductById(Long productId) {
-        return productEntiryToDto.toProductReponse(monRepository.findById(productId).get());
+        return productEntiryToDto.toProductReponse(monRepository.findById(productId)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.MON_NOT_EXIST)));
     }
 
     @Override
@@ -109,8 +114,16 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    public Page<ProductResponse> findAll(String loaiMon, Pageable pageable) {
+        Page<MonEntity> page = loaiMon == null || loaiMon.isBlank()
+                ? monRepository.findAll(pageable) : monRepository.findAllByLoaiMon(loaiMon, pageable);
+        return page.map(productEntiryToDto::toProductReponse);
+    }
+
+    @Override
     public ProductResponse findById(Long id) {
-        return productEntiryToDto.toProductReponse(monRepository.findById(id).get());
+        return productEntiryToDto.toProductReponse(monRepository.findById(id)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.MON_NOT_EXIST)));
     }
     @Override
     public ProductResponse findByTenMon(String tenMon) {

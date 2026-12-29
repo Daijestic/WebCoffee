@@ -1,173 +1,130 @@
 package com.javaweb.service;
 
+import com.javaweb.dto.reponse.CartResponse;
 import com.javaweb.entity.ChiTietGioHangEntity;
 import com.javaweb.entity.ChiTietGioHangEntity.ChiTietGioHangId;
-import com.javaweb.entity.MonEntity;
+import com.javaweb.entity.GiaMonSizeEntity;
 import com.javaweb.entity.SizeEntity;
 import com.javaweb.entity.UserEntity;
+import com.javaweb.exception.ApplicationException;
+import com.javaweb.exception.ErrorCode;
 import com.javaweb.repository.ChiTietGioHangRepository;
-import com.javaweb.repository.MonRepository;
+import com.javaweb.repository.GiaMonSizeRepository;
 import com.javaweb.repository.SizeRepository;
 import com.javaweb.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
+/**
+ * Giỏ hàng dùng chung cho trang web và REST API. Các thao tác ghi khóa dòng user giống lúc
+ * đặt hàng, nên không thể thêm món vào giỏ khi giỏ đó đang được chuyển thành đơn.
+ */
 @Service
+@RequiredArgsConstructor
+@Transactional
 public class GioHangService {
+    public static final long MAX_QUANTITY = 99;
 
-    @Autowired
-    private ChiTietGioHangRepository chiTietGioHangRepository;
+    private final ChiTietGioHangRepository chiTietGioHangRepository;
+    private final GiaMonSizeRepository giaMonSizeRepository;
+    private final SizeRepository sizeRepository;
+    private final UserRepository userRepository;
 
-    @Autowired
-    private MonRepository monRepository;
-
-    @Autowired
-    private SizeRepository sizeRepository;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    /**
-     * Lấy tất cả các mục trong giỏ hàng của người dùng
-     */
+    @Transactional(readOnly = true)
     public List<ChiTietGioHangEntity> getGioHangByUserId(Long userId) {
         return chiTietGioHangRepository.findByIdUserId(userId);
     }
 
-    /**
-     * Thêm một món vào giỏ hàng
-     */
-    public ChiTietGioHangEntity themVaoGioHang(Long monId, Long sizeId, Long userId, Long soLuong, String ghiChu) {
-        // Tạo khóa chính
-        ChiTietGioHangId id = new ChiTietGioHangId(monId, sizeId, userId);
+    @Transactional(readOnly = true)
+    public List<CartResponse> list(String username) {
+        UserEntity user = userRepository.findByDangNhap(username)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_EXIST));
+        return chiTietGioHangRepository.findByIdUserId(user.getIdUser()).stream().map(this::toResponse).toList();
+    }
 
-        // Kiểm tra xem món này đã có trong giỏ hàng chưa
-        Optional<ChiTietGioHangEntity> existingItem = chiTietGioHangRepository.findByIdMonIdAndIdSizeIdAndIdUserId(monId, sizeId, userId);
+    public void add(String username, Long monId, Long sizeId, long quantity, String note) {
+        requireQuantity(quantity);
+        UserEntity user = lockUser(username);
+        GiaMonSizeEntity price = giaMonSizeRepository.findById(new GiaMonSizeEntity.GiaMonSizeId(monId, sizeId))
+                .orElseThrow(() -> new ApplicationException(ErrorCode.MON_NOT_EXIST));
 
-        if (existingItem.isPresent()) {
-            // Nếu đã có, cập nhật số lượng
-            ChiTietGioHangEntity item = existingItem.get();
-            item.setSoLuong(item.getSoLuong() + soLuong);
-            item.setGhiChu(ghiChu);
-            return chiTietGioHangRepository.save(item);
+        ChiTietGioHangId id = new ChiTietGioHangId(monId, sizeId, user.getIdUser());
+        ChiTietGioHangEntity item = chiTietGioHangRepository.findById(id).orElseGet(() -> {
+            ChiTietGioHangEntity created = new ChiTietGioHangEntity(id, 0L, null);
+            created.setMon(price.getMon());
+            created.setSize(price.getSize());
+            created.setUser(user);
+            return created;
+        });
+        requireQuantity(item.getSoLuong() + quantity);
+        item.setSoLuong(item.getSoLuong() + quantity);
+        item.setGhiChu(note);
+        chiTietGioHangRepository.save(item);
+    }
+
+    public void setQuantity(String username, Long monId, Long sizeId, long quantity) {
+        requireQuantity(quantity);
+        find(lockUser(username), monId, sizeId).setSoLuong(quantity);
+    }
+
+    public void remove(String username, Long monId, Long sizeId) {
+        chiTietGioHangRepository.delete(find(lockUser(username), monId, sizeId));
+    }
+
+    /** Trang web gửi lượng thay đổi (+1, -1); giảm về 0 thì bỏ món khỏi giỏ. */
+    public void changeQuantity(String username, Long monId, String tenSize, long delta) {
+        ChiTietGioHangEntity item = find(lockUser(username), monId, sizeId(tenSize));
+        long quantity = item.getSoLuong() + delta;
+        if (quantity <= 0) {
+            chiTietGioHangRepository.delete(item);
         } else {
-            // Nếu chưa có, tạo mới
-            MonEntity mon = monRepository.findById(monId)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy món với ID: " + monId));
-
-            SizeEntity size = sizeRepository.findById(sizeId)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy size với ID: " + sizeId));
-
-            UserEntity user = userRepository.findById(userId)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng với ID: " + userId));
-
-            ChiTietGioHangEntity newItem = new ChiTietGioHangEntity(id, soLuong, ghiChu);
-            newItem.setMon(mon);
-            newItem.setSize(size);
-            newItem.setUser(user);
-
-            return chiTietGioHangRepository.save(newItem);
+            requireQuantity(quantity);
+            item.setSoLuong(quantity);
         }
     }
 
-    /**
-     * Cập nhật số lượng một món trong giỏ hàng
-     */
-    public ChiTietGioHangEntity capNhatSoLuong(Long monId, Long sizeId, Long userId, Long soLuongMoi) {
-        ChiTietGioHangEntity item = chiTietGioHangRepository.findByIdMonIdAndIdSizeIdAndIdUserId(monId, sizeId, userId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy món trong giỏ hàng"));
-
-        item.setSoLuong(soLuongMoi);
-        return chiTietGioHangRepository.save(item);
+    public void remove(String username, Long monId, String tenSize) {
+        remove(username, monId, sizeId(tenSize));
     }
 
-    /**
-     * Xóa một món khỏi giỏ hàng
-     */
-    public void xoaKhoiGioHang(Long monId, Long sizeId, Long userId) {
-        ChiTietGioHangId id = new ChiTietGioHangId(monId, sizeId, userId);
-        chiTietGioHangRepository.deleteById(id);
+    private UserEntity lockUser(String username) {
+        return userRepository.findByDangNhapForUpdate(username)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_EXIST));
     }
 
-    /**
-     * Xóa tất cả các món trong giỏ hàng của người dùng
-     */
-    public void xoaGioHang(Long userId) {
-        List<ChiTietGioHangEntity> gioHang = chiTietGioHangRepository.findByIdUserId(userId);
-        chiTietGioHangRepository.deleteAll(gioHang);
+    private ChiTietGioHangEntity find(UserEntity user, Long monId, Long sizeId) {
+        return chiTietGioHangRepository.findById(new ChiTietGioHangId(monId, sizeId, user.getIdUser()))
+                .orElseThrow(() -> new ApplicationException(ErrorCode.CART_ITEM_NOT_EXIST));
     }
 
-    /**
-     * Cập nhật số lượng sản phẩm trong giỏ hàng
-     * @param username Tên đăng nhập của người dùng
-     * @param idMon ID của món cần cập nhật
-     * @param tenSize Tên size của món
-     * @param soLuongThayDoi Số lượng thay đổi (có thể là số dương hoặc số âm)
-     * @return true nếu cập nhật thành công, false nếu thất bại
-     */
-    public boolean updateCartItemQuantity(String username, Long idMon, String tenSize, int soLuongThayDoi) {
-        try {
-            // Tìm user theo tên đăng nhập
-            UserEntity user = userRepository.findByDangNhap(username)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+    private Long sizeId(String tenSize) {
+        return sizeRepository.findByTenSize(tenSize).map(SizeEntity::getIdSize)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.CART_ITEM_NOT_EXIST));
+    }
 
-            // Tìm size theo tên
-            SizeEntity size = sizeRepository.findByTenSize(tenSize)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy kích thước"));
-
-            // Tìm chi tiết giỏ hàng
-            ChiTietGioHangEntity chiTietGioHang = chiTietGioHangRepository
-                    .findByIdMonIdAndIdSizeIdAndIdUserId(idMon, size.getIdSize(), user.getIdUser())
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy sản phẩm trong giỏ hàng"));
-
-            // Lấy số lượng hiện tại
-            Long soLuongHienTai = chiTietGioHang.getSoLuong();
-
-            // Tính số lượng mới
-            Long soLuongMoi = soLuongHienTai + soLuongThayDoi;
-
-            // Nếu số lượng mới <= 0, xóa sản phẩm khỏi giỏ hàng
-            if (soLuongMoi <= 0) {
-                xoaKhoiGioHang(idMon, size.getIdSize(), user.getIdUser());
-            } else {
-                // Cập nhật số lượng
-                capNhatSoLuong(idMon, size.getIdSize(), user.getIdUser(), soLuongMoi);
-            }
-
-            return true;
-        } catch (Exception e) {
-            System.err.println("Lỗi khi cập nhật giỏ hàng: " + e.getMessage());
-            return false;
+    private static void requireQuantity(long quantity) {
+        if (quantity < 1 || quantity > MAX_QUANTITY) {
+            throw new ApplicationException(ErrorCode.QUANTITY_INVALID);
         }
     }
 
-    /**
-     * Xóa sản phẩm khỏi giỏ hàng
-     * @param username Tên đăng nhập của người dùng
-     * @param idMon ID của món cần xóa
-     * @param tenSize Tên size của món
-     * @return true nếu xóa thành công, false nếu thất bại
-     */
-    public boolean removeCartItem(String username, Long idMon, String tenSize) {
-        try {
-            // Tìm user theo tên đăng nhập
-            UserEntity user = userRepository.findByDangNhap(username)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
-
-            // Tìm size theo tên
-            SizeEntity size = sizeRepository.findByTenSize(tenSize)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy kích thước"));
-
-            // Xóa sản phẩm khỏi giỏ hàng
-            xoaKhoiGioHang(idMon, size.getIdSize(), user.getIdUser());
-
-            return true;
-        } catch (Exception e) {
-            System.err.println("Lỗi khi xóa sản phẩm khỏi giỏ hàng: " + e.getMessage());
-            return false;
-        }
+    private CartResponse toResponse(ChiTietGioHangEntity item) {
+        CartResponse response = new CartResponse();
+        response.setIdMon(item.getMon().getIdMon());
+        response.setTenMon(item.getMon().getTenMon());
+        response.setIdSize(item.getSize().getIdSize());
+        response.setTenSize(item.getSize().getTenSize());
+        response.setHinhAnh("/images/" + item.getMon().getPath());
+        response.setGiaBan(item.getMon().getGiaMonSizeEntities().stream()
+                .filter(gia -> gia.getId().getSizeId().equals(item.getSize().getIdSize()))
+                .findFirst()
+                .map(GiaMonSizeEntity::getGiaBan)
+                .orElse(0L));
+        response.setSoLuong(item.getSoLuong());
+        response.setGhiChu(item.getGhiChu());
+        return response;
     }
 }

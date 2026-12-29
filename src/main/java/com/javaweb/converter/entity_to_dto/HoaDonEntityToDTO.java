@@ -1,5 +1,6 @@
 package com.javaweb.converter.entity_to_dto;
 
+import com.javaweb.enums.TrangThaiDonHang;
 import com.javaweb.dto.reponse.ChiTietHoaDonResponse;
 import com.javaweb.dto.reponse.HoaDonResponse;
 import com.javaweb.entity.ChiTietHoaDonEntity;
@@ -47,6 +48,9 @@ public class HoaDonEntityToDTO {
         hoaDonResponse.setTenUser(hoaDonEntity.getUser().getHoTen());
         hoaDonResponse.setIdUser(hoaDonEntity.getUser().getIdUser());
         hoaDonResponse.setTongTien(sum);
+        hoaDonResponse.setNgayThanhToan(hoaDonEntity.getNgayThanhToan());
+        hoaDonResponse.setTrangThaiTiepTheo(TrangThaiDonHang.tiepTheo(hoaDonEntity.getTrangThai()));
+        hoaDonResponse.setCoTheXoa(hoaDonEntity.coTheXoa());
         hoaDonResponse.setIdHoaDon(hoaDonEntity.getIdHoaDon());
         hoaDonResponse.setProducts(chiTietHoaDonResponses);
         return hoaDonResponse;

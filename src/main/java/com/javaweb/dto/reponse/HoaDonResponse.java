@@ -24,5 +24,9 @@ public class HoaDonResponse {
     private Long tongTien;
     private Long idUser;
     private String tenUser;
+    private Date ngayThanhToan;
+    // Các trạng thái đơn được phép chuyển tới, để giao diện không tự đoán
+    private List<String> trangThaiTiepTheo;
+    private boolean coTheXoa;
     private List<ChiTietHoaDonResponse> products;
 }

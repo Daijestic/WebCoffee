@@ -1,8 +1,5 @@
 package com.javaweb.service;
 
-import com.javaweb.entity.ChiTietHoaDonEntity;
-import com.javaweb.entity.HoaDonEntity;
-import com.javaweb.entity.MonEntity;
 import com.javaweb.enums.Role;
 import com.javaweb.enums.TrangThaiDonHang;
 import com.javaweb.repository.HoaDonRepository;
@@ -17,13 +14,11 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.function.Function;
 
 /**
  * Thống kê bán hàng. Doanh thu chỉ tính tiền món của đơn HOÀN THÀNH, không gồm phí ship.
@@ -40,11 +35,12 @@ public class ReportService {
 
     public Map<String, Object> getSummary(LocalDate start, LocalDate end) {
         long days = ChronoUnit.DAYS.between(start, end) + 1;
-        long revenue = revenue(completed(start, end));
-        long previous = revenue(completed(start.minusDays(days), start.minusDays(1)));
+        long revenue = revenue(start, end);
+        long previous = revenue(start.minusDays(days), start.minusDays(1));
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("totalOrders", orders(start, end).size());
+        result.put("totalOrders", hoaDonRepository.countByNgayGioLapHoaDonGreaterThanEqualAndNgayGioLapHoaDonLessThan(
+                toDate(start), toDate(end.plusDays(1))));
         result.put("totalRevenue", revenue);
         result.put("totalCustomers", userRepository.countByLoaiUserAndNgayTaoGreaterThanEqualAndNgayTaoLessThan(
                 Role.USER.name(), toDate(start), toDate(end.plusDays(1))));
@@ -55,10 +51,8 @@ public class ReportService {
 
     public List<Map<String, Object>> getSales(LocalDate start, LocalDate end, String groupBy) {
         Map<LocalDate, Long> revenueByPeriod = new TreeMap<>();
-        for (HoaDonEntity order : completed(start, end)) {
-            LocalDate date = order.getNgayGioLapHoaDon().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            revenueByPeriod.merge(periodStart(date, groupBy), revenue(List.of(order)), Long::sum);
-        }
+        revenueByDay(start, end).forEach((date, revenue) ->
+                revenueByPeriod.merge(periodStart(date, groupBy), revenue, Long::sum));
         List<Map<String, Object>> result = new ArrayList<>();
         revenueByPeriod.forEach((date, revenue) -> {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -70,60 +64,67 @@ public class ReportService {
     }
 
     public List<Map<String, Object>> getCategories(LocalDate start, LocalDate end) {
-        return salesBy(start, end, MonEntity::getLoaiMon, (row, mon) -> row.put("name", mon.getLoaiMon()));
+        Map<String, long[]> byCategory = new LinkedHashMap<>();
+        List<ProductSales> products = salesByProduct(start, end);
+        for (ProductSales product : products) {
+            long[] sum = byCategory.computeIfAbsent(product.category(), name -> new long[2]);
+            sum[0] += product.quantity();
+            sum[1] += product.revenue();
+        }
+        long total = total(products);
+        List<Map<String, Object>> result = new ArrayList<>();
+        byCategory.forEach((name, sum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", name);
+            putSales(row, sum[0], sum[1], total);
+            result.add(row);
+        });
+        return result;
     }
 
     public List<Map<String, Object>> getTopProducts(LocalDate start, LocalDate end, int limit) {
-        return salesBy(start, end, MonEntity::getIdMon, (row, mon) -> {
-            row.put("id", mon.getIdMon());
-            row.put("name", mon.getTenMon());
-            row.put("category", mon.getLoaiMon());
-        }).stream()
-                .sorted(Comparator.comparing((Map<String, Object> row) -> (Long) row.get("quantity")).reversed())
-                .limit(Math.max(limit, 0))
-                .toList();
+        List<ProductSales> products = salesByProduct(start, end);
+        long total = total(products);
+        return products.stream().limit(Math.max(limit, 0)).map(product -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", product.id());
+            row.put("name", product.name());
+            row.put("category", product.category());
+            putSales(row, product.quantity(), product.revenue(), total);
+            return row;
+        }).toList();
     }
 
-    private List<Map<String, Object>> salesBy(LocalDate start, LocalDate end, Function<MonEntity, Object> key,
-                                              java.util.function.BiConsumer<Map<String, Object>, MonEntity> describe) {
-        List<HoaDonEntity> orders = completed(start, end);
-        long total = revenue(orders);
-        Map<Object, Map<String, Object>> rows = new LinkedHashMap<>();
-        for (HoaDonEntity order : orders) {
-            for (ChiTietHoaDonEntity item : order.getChiTietHoaDons()) {
-                Map<String, Object> row = rows.computeIfAbsent(key.apply(item.getMon()), k -> {
-                    Map<String, Object> created = new LinkedHashMap<>();
-                    describe.accept(created, item.getMon());
-                    return created;
-                });
-                row.merge("quantity", item.getSoLuong(), (a, b) -> (Long) a + (Long) b);
-                row.merge("revenue", amount(item), (a, b) -> (Long) a + (Long) b);
-            }
+    private record ProductSales(Long id, String name, String category, long quantity, long revenue) {
+    }
+
+    // Cộng dồn trong cơ sở dữ liệu, chỉ nhận về mỗi ngày hoặc mỗi món một dòng
+    private Map<LocalDate, Long> revenueByDay(LocalDate start, LocalDate end) {
+        Map<LocalDate, Long> result = new TreeMap<>();
+        for (Object[] row : hoaDonRepository.revenueByDay(TrangThaiDonHang.HOAN_THANH, toDate(start), toDate(end.plusDays(1)))) {
+            result.put((LocalDate) row[0], row[1] == null ? 0L : (Long) row[1]);
         }
-        rows.values().forEach(row -> row.put("percentage", total == 0 ? 0 : percent((Long) row.get("revenue"), total)));
-        return new ArrayList<>(rows.values());
+        return result;
     }
 
-    private List<HoaDonEntity> orders(LocalDate start, LocalDate end) {
-        return hoaDonRepository.findByNgayGioLapHoaDonGreaterThanEqualAndNgayGioLapHoaDonLessThan(
-                toDate(start), toDate(end.plusDays(1)));
+    private long revenue(LocalDate start, LocalDate end) {
+        return revenueByDay(start, end).values().stream().mapToLong(Long::longValue).sum();
     }
 
-    private List<HoaDonEntity> completed(LocalDate start, LocalDate end) {
-        return orders(start, end).stream()
-                .filter(order -> TrangThaiDonHang.HOAN_THANH.equals(order.getTrangThai()))
+    private List<ProductSales> salesByProduct(LocalDate start, LocalDate end) {
+        return hoaDonRepository.salesByProduct(TrangThaiDonHang.HOAN_THANH, toDate(start), toDate(end.plusDays(1))).stream()
+                .map(row -> new ProductSales((Long) row[0], (String) row[1], (String) row[2], (Long) row[3], (Long) row[4]))
                 .toList();
     }
 
-    private static long revenue(List<HoaDonEntity> orders) {
-        return orders.stream()
-                .flatMap(order -> order.getChiTietHoaDons().stream())
-                .mapToLong(ReportService::amount)
-                .sum();
+    private static long total(List<ProductSales> products) {
+        return products.stream().mapToLong(ProductSales::revenue).sum();
     }
 
-    private static long amount(ChiTietHoaDonEntity item) {
-        return item.getDonGia() == null ? 0 : item.getDonGia() * item.getSoLuong();
+    private static void putSales(Map<String, Object> row, long quantity, long revenue, long total) {
+        row.put("quantity", quantity);
+        row.put("revenue", revenue);
+        row.put("percentage", total == 0 ? 0 : percent(revenue, total));
     }
 
     private static double percent(long part, long whole) {

@@ -1,5 +1,6 @@
 package com.javaweb.service;
 
+import org.springframework.data.domain.Pageable;
 import com.javaweb.dto.reponse.ProductResponse;
 import com.javaweb.dto.request.InvoiceRequest;
 import com.javaweb.dto.request.ProductRequest;
@@ -21,4 +22,6 @@ public interface ProductService {
     ProductResponse findById(Long id);
     ProductResponse findByTenMon(String tenMon);
     ProductResponse muaHang(InvoiceRequest invoiceRequest);
+
+    Page<ProductResponse> findAll(String loaiMon, Pageable pageable);
 }

@@ -1,5 +1,9 @@
 package com.javaweb.service.impl;
 
+import com.javaweb.repository.TieuHaoNguyenLieuRepository;
+import com.javaweb.service.VnPayService;
+import com.javaweb.service.KhoService;
+import com.javaweb.enums.PhuongThucThanhToan;
 import java.util.Map;
 import java.time.ZoneId;
 import java.time.LocalDate;
@@ -52,6 +56,12 @@ public class HoaDonServiceImpl implements HoaDonService {
     private UserRepository userRepository;
 
     @Autowired
+    private KhoService khoService;
+    @Autowired
+    private VnPayService vnPayService;
+    @Autowired
+    private TieuHaoNguyenLieuRepository tieuHaoRepository;
+    @Autowired
     private HoaDonEntityToDTO hoaDonEntityToDTO;
 
     @Override
@@ -62,9 +72,7 @@ public class HoaDonServiceImpl implements HoaDonService {
                 || !StringUtils.hasText(info.getPhone()) || !StringUtils.hasText(info.getAddress())) {
             throw new ApplicationException(ErrorCode.DELIVERY_INFO_INVALID);
         }
-        if (!"COD".equals(invoiceRequest.getPaymentMethod())) {
-            throw new ApplicationException(ErrorCode.PAYMENT_METHOD_INVALID);
-        }
+        String phuongThuc = phuongThucThanhToan(invoiceRequest.getPaymentMethod());
 
         // Người mua, món, số lượng, giá và phí ship đều lấy từ server, không tin dữ liệu client gửi
         UserEntity user = userRepository.findByDangNhapForUpdate(username)
@@ -85,7 +93,7 @@ public class HoaDonServiceImpl implements HoaDonService {
         hoaDon.setPhiShip(SHIPPING_FEE);
         hoaDon.setTrangThai(TrangThaiDonHang.CHO_XAC_NHAN);
         hoaDon.setHinhThuc("Online");
-        hoaDon.setPhuongThucThanhToan("Tiền mặt");
+        hoaDon.setPhuongThucThanhToan(phuongThuc);
         hoaDon.setNgayGioLapHoaDon(new Date());
         // Lưu trước để có id cho khóa chính của chi tiết; lỗi phía sau sẽ rollback cả đơn
         hoaDon = hoaDonRepository.save(hoaDon);
@@ -123,27 +131,69 @@ public class HoaDonServiceImpl implements HoaDonService {
 
     @Override
     public HoaDonResponse getInvoiceById(Long id) {
-        return hoaDonEntityToDTO.convert(hoaDonRepository.findById(id).get());
+        return hoaDonEntityToDTO.convert(hoaDonRepository.findById(id)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.ORDER_NOT_EXIST)));
     }
 
+    /**
+     * Đổi trạng thái theo đúng luồng xử lý. Dòng đơn hàng bị khóa nên hai người cùng xác nhận
+     * một đơn thì kho chỉ bị trừ một lần.
+     */
     @Override
-    public Page<HoaDonResponse> findByTrangThai(String trangThai, Integer pageNo) {
-        Pageable pageable = PageRequest.of(pageNo - 1, 6);
-        return hoaDonRepository.findByTrangThai(trangThai, pageable)
-                .map(hoaDonEntity -> {;
-                    return hoaDonEntityToDTO.convert(hoaDonEntity);
-                });
-    }
-
-    @Override
-    public void updateStatus(HoaDonRequest hoaDonRequest) {
-        if (!TrangThaiDonHang.TAT_CA.contains(hoaDonRequest.getTrangThai())) {
+    @Transactional
+    public HoaDonResponse updateStatus(HoaDonRequest hoaDonRequest) {
+        String trangThaiMoi = hoaDonRequest.getTrangThai();
+        if (hoaDonRequest.getIdHoaDon() == null || !TrangThaiDonHang.TAT_CA.contains(trangThaiMoi)) {
             throw new ApplicationException(ErrorCode.ORDER_STATUS_INVALID);
         }
-        HoaDonEntity hoaDonEntity = hoaDonRepository.findById(hoaDonRequest.getIdHoaDon())
+        HoaDonEntity hoaDon = hoaDonRepository.findByIdForUpdate(hoaDonRequest.getIdHoaDon())
                 .orElseThrow(() -> new ApplicationException(ErrorCode.ORDER_NOT_EXIST));
-        hoaDonEntity.setTrangThai(hoaDonRequest.getTrangThai());
-        hoaDonRepository.save(hoaDonEntity);
+        String trangThaiCu = hoaDon.getTrangThai();
+        if (!TrangThaiDonHang.tiepTheo(trangThaiCu).contains(trangThaiMoi)) {
+            throw new ApplicationException(ErrorCode.ORDER_STATUS_TRANSITION_INVALID);
+        }
+
+        boolean vnpay = PhuongThucThanhToan.VNPAY.equals(hoaDon.getPhuongThucThanhToan());
+        if (TrangThaiDonHang.DA_XAC_NHAN.equals(trangThaiMoi)) {
+            if (vnpay && hoaDon.getNgayThanhToan() == null) {
+                throw new ApplicationException(ErrorCode.ORDER_UNPAID);
+            }
+            khoService.truKho(hoaDon);
+        } else if (TrangThaiDonHang.DA_HUY.equals(trangThaiMoi) && TrangThaiDonHang.DA_XAC_NHAN.equals(trangThaiCu)) {
+            // Đơn đang giao đã pha chế xong nên khi hủy không hoàn nguyên liệu
+            khoService.hoanKho(hoaDon);
+        } else if (TrangThaiDonHang.HOAN_THANH.equals(trangThaiMoi) && hoaDon.getNgayThanhToan() == null) {
+            hoaDon.setNgayThanhToan(new Date());
+        }
+        hoaDon.setTrangThai(trangThaiMoi);
+        return hoaDonEntityToDTO.convert(hoaDon);
+    }
+
+    @Override
+    @Transactional
+    public List<HoaDonResponse> findByUser(Long idUser) {
+        return hoaDonRepository.findByUserIdUserOrderByNgayGioLapHoaDonDesc(idUser).stream()
+                .map(hoaDonEntityToDTO::convert).toList();
+    }
+
+    @Override
+    @Transactional
+    public Page<HoaDonResponse> findOwn(String username, Pageable pageable) {
+        return hoaDonRepository.findByUserDangNhap(username, pageable).map(hoaDonEntityToDTO::convert);
+    }
+
+    @Override
+    @Transactional
+    public HoaDonResponse findOwn(String username, Long id) {
+        // Đơn của người khác cũng báo "không tồn tại" để không lộ mã đơn nào có thật
+        return hoaDonRepository.findByIdHoaDonAndUserDangNhap(id, username).map(hoaDonEntityToDTO::convert)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.ORDER_NOT_EXIST));
+    }
+
+    @Override
+    public Map<String, Long> countAllByStatus() {
+        return hoaDonRepository.countAllByStatus().stream()
+                .collect(Collectors.toMap(row -> String.valueOf(row[0]), row -> (Long) row[1]));
     }
 
     @Override
@@ -179,8 +229,25 @@ public class HoaDonServiceImpl implements HoaDonService {
     }
 
     @Override
+    @Transactional
     public void deleteHoaDon(Long idHoaDon) {
-        hoaDonRepository.deleteById(idHoaDon);
+        HoaDonEntity hoaDon = hoaDonRepository.findByIdForUpdate(idHoaDon)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.ORDER_NOT_EXIST));
+        if (!hoaDon.coTheXoa()) {
+            throw new ApplicationException(ErrorCode.ORDER_NOT_DELETABLE);
+        }
+        tieuHaoRepository.deleteAll(tieuHaoRepository.findByIdHoaDonOrderByIdNguyenLieu(idHoaDon));
+        hoaDonRepository.delete(hoaDon);
+    }
+
+    private String phuongThucThanhToan(String paymentMethod) {
+        if ("COD".equals(paymentMethod)) {
+            return PhuongThucThanhToan.TIEN_MAT;
+        }
+        if ("VNPAY".equals(paymentMethod) && vnPayService.isEnabled()) {
+            return PhuongThucThanhToan.VNPAY;
+        }
+        throw new ApplicationException(ErrorCode.PAYMENT_METHOD_INVALID);
     }
 
 

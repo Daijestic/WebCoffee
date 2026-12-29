@@ -165,6 +165,12 @@ public class AdminController {
         return usersService.findById(userId);
     }
 
+    @GetMapping("/users/{userId}/orders")
+    @ResponseBody
+    public List<HoaDonResponse> userOrders(@PathVariable Long userId) {
+        return hoaDonService.findByUser(userId);
+    }
+
     @DeleteMapping("/users/{userId}")
     public ResponseEntity<?> userDelete(@PathVariable Long userId) {
         try {
@@ -526,18 +532,14 @@ public class AdminController {
     public ModelAndView donHang(@RequestParam(name = "pageNo", defaultValue = "1") Integer pageNo) {
         ModelAndView modelAndView = new ModelAndView("admin/donhang");
         Page<HoaDonResponse> hoaDonResponses = hoaDonService.getAllInvoice(pageNo);
-        Page<HoaDonResponse> hoaDonResponsesByStatus1 = hoaDonService.findByTrangThai("CHỜ XÁC NHẬN", pageNo);
-        Page<HoaDonResponse> hoaDonResponsesByStatus2 = hoaDonService.findByTrangThai("ĐÃ XÁC NHẬN", pageNo);
-        Page<HoaDonResponse> hoaDonResponsesByStatus3 = hoaDonService.findByTrangThai("ĐANG GIAO", pageNo);
-        Page<HoaDonResponse> hoaDonResponsesByStatus4 = hoaDonService.findByTrangThai("HOÀN THÀNH", pageNo);
-        Page<HoaDonResponse> hoaDonResponsesByStatus5 = hoaDonService.findByTrangThai(TrangThaiDonHang.DA_HUY, pageNo);
         modelAndView.addObject("hoaDons", hoaDonResponses);
         modelAndView.addObject("totalPages", hoaDonResponses.getTotalPages());
         modelAndView.addObject("totalElements", hoaDonResponses.getTotalElements());
-        modelAndView.addObject("hoaDonResponsesByStatus1", hoaDonResponsesByStatus1.getTotalElements()
-        + hoaDonResponsesByStatus2.getTotalElements() + hoaDonResponsesByStatus3.getTotalElements());
-        modelAndView.addObject("hoaDonResponsesByStatus3", hoaDonResponsesByStatus4.getTotalElements());
-        modelAndView.addObject("hoaDonResponsesByStatus4", hoaDonResponsesByStatus5.getTotalElements());
+        Map<String, Long> soDon = hoaDonService.countAllByStatus();
+        modelAndView.addObject("hoaDonResponsesByStatus1", soDon.getOrDefault(TrangThaiDonHang.CHO_XAC_NHAN, 0L)
+                + soDon.getOrDefault(TrangThaiDonHang.DA_XAC_NHAN, 0L) + soDon.getOrDefault(TrangThaiDonHang.DANG_GIAO, 0L));
+        modelAndView.addObject("hoaDonResponsesByStatus3", soDon.getOrDefault(TrangThaiDonHang.HOAN_THANH, 0L));
+        modelAndView.addObject("hoaDonResponsesByStatus4", soDon.getOrDefault(TrangThaiDonHang.DA_HUY, 0L));
         modelAndView.addObject("currentPage", pageNo);
         return modelAndView;
     }
@@ -546,10 +548,12 @@ public class AdminController {
     @ResponseBody
     public ResponseEntity<?> updateStatus(@RequestBody HoaDonRequest requestBody) {
         try {
-            hoaDonService.updateStatus(requestBody);
+            HoaDonResponse order = hoaDonService.updateStatus(requestBody);
+            boolean refund = TrangThaiDonHang.DA_HUY.equals(order.getTrangThai()) && order.getNgayThanhToan() != null;
             return ResponseEntity.ok(Map.of(
                     "success", true,
-                    "message", "Cập nhật trạng thái đơn hàng thành công"
+                    "message", refund ? "Đã hủy đơn. Đơn đã được thanh toán online, cần hoàn tiền cho khách"
+                            : "Cập nhật trạng thái đơn hàng thành công"
             ));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of(

@@ -1,5 +1,12 @@
 package com.javaweb.service.impl;
 
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.transaction.annotation.Transactional;
+import com.javaweb.exception.ErrorCode;
+import com.javaweb.exception.ApplicationException;
+import com.javaweb.dto.request.ChiTietNhapKhoRequest;
+import com.javaweb.service.KhoService;
 import com.javaweb.converter.dto_to_entity.PhieuNhapKhoRequestToDto;
 import com.javaweb.converter.entity_to_dto.PhieuNhapKhoEntiryToDto;
 import com.javaweb.dto.reponse.PhieuNhapKhoResponse;
@@ -20,6 +27,8 @@ import java.util.List;
 public class PhieuNhapKhoServiceImpl implements PhieuNhapKhoService {
 
     @Autowired
+    private KhoService khoService;
+    @Autowired
     private PhieuNhapKhoRepository phieuNhapKhoRepository;
 
     @Autowired
@@ -29,8 +38,23 @@ public class PhieuNhapKhoServiceImpl implements PhieuNhapKhoService {
     private PhieuNhapKhoRequestToDto phieuNhapKhoRequestToDto;
 
     @Override
-    public PhieuNhapKhoResponse savePhieuNhapKho(PhieuNhapKhoRequest phieuNhapKhoRequest) {
-        return phieuNhapKhoEntiryToDto.convertToDto(phieuNhapKhoRepository.save(phieuNhapKhoRequestToDto.toPhieuNhapKhoEntity(phieuNhapKhoRequest)));
+    @Transactional
+    public PhieuNhapKhoResponse savePhieuNhapKho(PhieuNhapKhoRequest request) {
+        // Sửa phiếu cũ thì tồn kho chỉ đổi theo phần chênh lệch so với lần lưu trước
+        Map<Long, Long> thayDoi = new HashMap<>();
+        if (request.getIdPhieuNhapKho() != null) {
+            phieuNhapKhoRepository.findById(request.getIdPhieuNhapKho()).ifPresent(phieuCu -> phieuCu.getChiTietNhapKhoList()
+                    .forEach(dong -> thayDoi.merge(dong.getIdNguyenLieu().getIdNguyenLieu(), -dong.getSoLuong(), Long::sum)));
+        }
+        for (ChiTietNhapKhoRequest dong : request.getChiTietNhapKhoList()) {
+            if (dong.getSoLuong() == null || dong.getSoLuong() <= 0) {
+                throw new ApplicationException(ErrorCode.STOCK_QUANTITY_INVALID);
+            }
+            thayDoi.merge(dong.getIdNguyenLieu(), dong.getSoLuong(), Long::sum);
+        }
+        PhieuNhapKhoEntity phieu = phieuNhapKhoRepository.save(phieuNhapKhoRequestToDto.toPhieuNhapKhoEntity(request));
+        khoService.dieuChinh(thayDoi);
+        return phieuNhapKhoEntiryToDto.convertToDto(phieu);
     }
 
     @Override
