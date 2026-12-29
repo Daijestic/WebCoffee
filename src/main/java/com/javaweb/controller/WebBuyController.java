@@ -42,24 +42,7 @@ public class WebBuyController {
     @GetMapping("/Xemtatca/{loaiMon}")
     public String chiTietLoai(@PathVariable String loaiMon,
                              Model model,Principal principal) {
-        if (principal != null) {
-            String username = principal.getName(); // Lấy tên đăng nhập
-            System.out.println("Username: " + username);
-
-            model.addAttribute("tenNguoiDung", username);
-
-            // Tìm tài khoản theo username
-            UserResponse khachHang = usersService.findByUsername(username);
-
-            if (khachHang != null) {
-                model.addAttribute("user", khachHang); // Gửi thông tin khách hàng vào model
-            } else {
-                System.out.println("Không tìm thấy khách hàng liên kết với tài khoản này.");
-            }
-
-        } else {
-            System.out.println("Không có người dùng đăng nhập.");
-        }
+        addCurrentUser(model, principal);
         Map<String, List<ProductResponse>> categorizedMenu = new LinkedHashMap<>();
         categorizedMenu.put(loaiMon, productService.findAllByLoaiMon(loaiMon));
         model.addAttribute("menuMap", categorizedMenu);
@@ -68,23 +51,7 @@ public class WebBuyController {
 
     @GetMapping("/thanhtoan")
     public String thanhtoan(Model model, Principal principal) {
-        if (principal != null) {
-            String username = principal.getName(); // Lấy tên đăng nhập
-            System.out.println("Username: " + username);
-
-            model.addAttribute("tenNguoiDung", username);
-
-            // Tìm tài khoản theo username
-            UserResponse khachHang = usersService.findByUsername(username);
-
-            if (khachHang != null) {
-                model.addAttribute("user", khachHang); // Gửi thông tin khách hàng vào model
-            } else {
-                System.out.println("Không tìm thấy khách hàng liên kết với tài khoản này.");
-            }
-        } else {
-            System.out.println("Không có người dùng đăng nhập.");
-        }
+        addCurrentUser(model, principal);
         model.addAttribute("vnpayEnabled", vnPayService.isEnabled());
         return "webbuy/thanhtoan";
     }
@@ -94,25 +61,8 @@ public class WebBuyController {
 
     @GetMapping("/ho-so")
     public String showHoSo(Model model, Principal principal) {
-        if (principal != null) {
-            String username = principal.getName(); // Lấy tên đăng nhập
-            System.out.println("Username: " + username);
-
-            model.addAttribute("tenNguoiDung", username);
-
-            // Tìm tài khoản theo username
-            UserResponse khachHang = usersService.findByUsername(username);
-
-            if (khachHang != null) {
-                khachHang.setListHoaDon(hoaDonService.findByUser(khachHang.getId()));
-                model.addAttribute("user", khachHang); // Gửi thông tin khách hàng vào model
-            } else {
-                System.out.println("Không tìm thấy khách hàng liên kết với tài khoản này.");
-            }
-
-        } else {
-            System.out.println("Không có người dùng đăng nhập.");
-        }
+        UserResponse khachHang = addCurrentUser(model, principal);
+        khachHang.setListHoaDon(hoaDonService.findByUser(khachHang.getId()));
 
         return "webbuy/trangcanhan";
     }
@@ -123,24 +73,7 @@ public class WebBuyController {
     @GetMapping("/Xemchitiet/{loaiMon}")
     public String chiTietSanPham(@PathVariable String loaiMon,
                                  Model model ,  Principal principal) {
-        if (principal != null) {
-            String username = principal.getName(); // Lấy tên đăng nhập
-            System.out.println("Username: " + username);
-
-            model.addAttribute("tenNguoiDung", username);
-
-            // Tìm tài khoản theo username
-            UserResponse khachHang = usersService.findByUsername(username);
-
-            if (khachHang != null) {
-                model.addAttribute("user", khachHang); // Gửi thông tin khách hàng vào model
-            } else {
-                System.out.println("Không tìm thấy khách hàng liên kết với tài khoản này.");
-            }
-
-        } else {
-            System.out.println("Không có người dùng đăng nhập.");
-        }
+        addCurrentUser(model, principal);
         String username = principal.getName();
         Long userId = usersService.getUserIdByUsername(username);
 
@@ -211,4 +144,14 @@ public class WebBuyController {
         return "redirect:/ho-so";
     }
 
+    /** Đưa người đang đăng nhập vào model; trang công khai có thể không có người đăng nhập. */
+    private UserResponse addCurrentUser(Model model, Principal principal) {
+        if (principal == null) {
+            return null;
+        }
+        UserResponse user = usersService.findByUsername(principal.getName());
+        model.addAttribute("tenNguoiDung", principal.getName());
+        model.addAttribute("user", user);
+        return user;
+    }
 }
