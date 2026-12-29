@@ -11,6 +11,7 @@ import com.javaweb.repository.GiaMonSizeRepository;
 import com.javaweb.repository.HoaDonRepository;
 import com.javaweb.repository.MonRepository;
 import com.javaweb.repository.SizeRepository;
+import com.javaweb.repository.TieuHaoNguyenLieuRepository;
 import com.javaweb.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,7 @@ class OrderTest {
     @Autowired GiaMonSizeRepository giaMonSizeRepository;
     @Autowired ChiTietGioHangRepository cartRepository;
     @Autowired HoaDonRepository orderRepository;
+    @Autowired TieuHaoNguyenLieuRepository consumptionRepository;
 
     private UserEntity buyer;
     private MonEntity coffee;
@@ -65,6 +67,7 @@ class OrderTest {
 
     @BeforeEach
     void setUp() {
+        consumptionRepository.deleteAll();
         cartRepository.deleteAll();
         orderRepository.deleteAll();
         userRepository.deleteAll();
@@ -182,7 +185,10 @@ class OrderTest {
         mvc.perform(get("/admin/api/reports/summary" + range).with(user("a").roles("ADMIN")))
                 .andExpect(jsonPath("$.totalOrders").value(1)).andExpect(jsonPath("$.totalRevenue").value(0));
         updateStatus(orderId, "KHÔNG CÓ").andExpect(status().isBadRequest());
-        updateStatus(orderId, "HOÀN THÀNH").andExpect(status().isOk());
+        updateStatus(orderId, "HOÀN THÀNH").andExpect(status().isBadRequest());
+        for (String next : List.of("ĐÃ XÁC NHẬN", "ĐANG GIAO", "HOÀN THÀNH")) {
+            updateStatus(orderId, next).andExpect(status().isOk());
+        }
 
         mvc.perform(get("/admin/api/reports/summary" + range).with(user("a").roles("ADMIN")))
                 .andExpect(jsonPath("$.totalRevenue").value(58000));

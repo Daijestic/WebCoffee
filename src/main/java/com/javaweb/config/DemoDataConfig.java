@@ -1,5 +1,8 @@
 package com.javaweb.config;
 
+import java.util.Map;
+import com.javaweb.repository.CongThucRepository;
+import com.javaweb.entity.CongThucEntity;
 import com.javaweb.entity.GiaMonSizeEntity;
 import com.javaweb.entity.MonEntity;
 import com.javaweb.entity.NguyenLieuEntity;
@@ -28,7 +31,7 @@ public class DemoDataConfig {
 
     @Bean
     ApplicationRunner demoData(MonRepository monRepository, SizeRepository sizeRepository,
-                               NguyenLieuRepository nguyenLieuRepository, NhaCungCapRepository nhaCungCapRepository,
+                               NguyenLieuRepository nguyenLieuRepository, CongThucRepository congThucRepository, NhaCungCapRepository nhaCungCapRepository,
                                PlatformTransactionManager transactionManager) {
         return args -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             if (monRepository.count() > 0 || sizeRepository.count() > 0) {
@@ -58,9 +61,27 @@ public class DemoDataConfig {
             NhaCungCapEntity nhaCungCap = new NhaCungCapEntity();
             nhaCungCap.setTenNCC("Nhà cung cấp mẫu");
             nhaCungCapRepository.save(nhaCungCap);
-            nguyenLieuRepository.saveAll(List.of(
-                    nguyenLieu("Cà phê hạt", "kg", 50), nguyenLieu("Sữa đặc", "hộp", 8), nguyenLieu("Trà sen", "kg", 0)));
+            // Công thức dùng số nguyên nên tồn kho mẫu tính bằng gam và ml
+            Long caPhe = nguyenLieuRepository.save(nguyenLieu("Cà phê hạt", "g", 50000)).getIdNguyenLieu();
+            Long suaDac = nguyenLieuRepository.save(nguyenLieu("Sữa đặc", "ml", 8000)).getIdNguyenLieu();
+            Long traSen = nguyenLieuRepository.save(nguyenLieu("Trà sen", "g", 0)).getIdNguyenLieu();
+            congThuc(congThucRepository, "Phin Đen Đá", monRepository, sizes, Map.of(caPhe, 20L));
+            congThuc(congThucRepository, "Phin Nâu Đá", monRepository, sizes, Map.of(caPhe, 20L, suaDac, 30L));
+            congThuc(congThucRepository, "Bạc Xỉu", monRepository, sizes, Map.of(caPhe, 10L, suaDac, 50L));
+            congThuc(congThucRepository, "Trà Sen Vàng", monRepository, sizes, Map.of(traSen, 10L));
         });
+    }
+
+    // Size lớn hơn dùng thêm một nửa lượng của size S
+    private static void congThuc(CongThucRepository congThucRepository, String tenMon, MonRepository monRepository,
+                                 List<SizeEntity> sizes, Map<Long, Long> luongSizeS) {
+        Long idMon = monRepository.findByTenMon(tenMon).get(0).getIdMon();
+        for (int i = 0; i < sizes.size(); i++) {
+            Long idSize = sizes.get(i).getIdSize();
+            int bac = i;
+            luongSizeS.forEach((idNguyenLieu, luong) -> congThucRepository.save(
+                    new CongThucEntity(idMon, idSize, idNguyenLieu, luong + luong * bac / 2)));
+        }
     }
 
     private static MonEntity mon(String ten, String loai, String anh, long giaNhoNhat, List<SizeEntity> sizes) {

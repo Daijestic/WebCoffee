@@ -32,6 +32,11 @@ jobs:
             echo "DB_PASSWORD=$(openssl rand -hex 16)"
             echo "JWT_SIGNER_KEY=$(openssl rand -hex 64)"
             echo "DEMO_DATA=true"
+            echo "ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "DEMO_USER_PASSWORD=$(openssl rand -hex 16)"
+            echo "DOMAIN=localhost"
+            echo "HTTP_PORT=8080"
+            echo "HTTPS_PORT=8443"
           } > .env
       - run: docker compose up --build --detach
       - name: Chờ ứng dụng khởi động
@@ -44,6 +49,17 @@ jobs:
           for page in "" index dangky login thucdon khampha; do
             curl -fsS -o /dev/null "http://localhost:8081/$page"
           done
+      # Đi hết một luồng qua REST API: đăng nhập, đặt hàng, xác nhận đơn
+      - name: Kiểm tra REST API trên MySQL
+        run: bash .github/scripts/api-smoke.sh http://localhost:8081
+      - name: Kiểm tra cấu hình triển khai
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml up --detach
+          curl -fsSk --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null https://localhost:8443/login
+          # Swagger tắt, actuator và cổng của ứng dụng không mở ra ngoài
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/v3/api-docs)" = 404
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/actuator/health)" = 404
+          if curl -s -o /dev/null http://localhost:8081/login; then exit 1; fi
       - name: Log khi lỗi
         if: failure()
-        run: docker compose logs
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs

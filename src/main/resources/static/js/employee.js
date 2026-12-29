@@ -1,3 +1,8 @@
+// Dữ liệu do khách nhập phải được escape trước khi đưa vào innerHTML
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     // Token CSRF
     const token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
@@ -508,7 +513,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const ordersContainer = document.getElementById('ordersList');
         ordersContainer.innerHTML = '<div class="loading-indicator">Đang tải dữ liệu...</div>';
 
-        fetch(`/api/users/${userId}/orders`, {
+        fetch(`/admin/users/${userId}/orders`, {
             headers: {
                 [header]: token
             }
@@ -537,8 +542,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     orderElement.innerHTML = `
                 <div class="order-header">
                     <div>
-                        <span class="order-id">Đơn hàng #${order.id}</span>
-                        <span class="order-date">${formatDate(order.ngayDatHang)}</span>
+                        <span class="order-id">Đơn hàng #${order.idHoaDon}</span>
+                        <span class="order-date">${formatDate(order.ngayGioLapHoaDon)}</span>
                     </div>
                     <div>
                         <span class="order-status ${getStatusClass(order.trangThai)}">${order.trangThai}</span>
@@ -547,12 +552,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
                 <div class="order-details">
                     <div class="order-address">
-                        <strong>Địa chỉ nhận hàng:</strong> ${order.diaChiGiaoHang || 'Không có'}
+                        <strong>Địa chỉ nhận hàng:</strong> ${escapeHtml(order.diaChi || 'Không có')}
                     </div>
                     <div class="order-products">
                         <strong>Sản phẩm:</strong> 
-                        ${order.chiTietDonHang.map(item => `
-                            ${item.sanPham.tenSanPham} x${item.soLuong} (${formatCurrency(item.giaBan)})
+                        ${order.products.map(item => `
+                            ${escapeHtml(item.tenMon)} x${item.soLuong} (${formatCurrency(item.giaBan)})
                         `).join(', ')}
                     </div>
                 </div>`;
@@ -704,11 +709,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function getStatusClass(status) {
         switch (status) {
-            case 'PENDING': return 'status-pending';
-            case 'PROCESSING': return 'status-processing';
-            case 'SHIPPED': return 'status-shipped';
-            case 'DELIVERED': return 'status-delivered';
-            case 'CANCELLED': return 'status-cancelled';
+            case 'CHỜ XÁC NHẬN': return 'status-pending';
+            case 'ĐÃ XÁC NHẬN': return 'status-processing';
+            case 'ĐANG GIAO': return 'status-shipped';
+            case 'HOÀN THÀNH': return 'status-delivered';
+            case 'ĐÃ HỦY': return 'status-cancelled';
             default: return '';
         }
     }

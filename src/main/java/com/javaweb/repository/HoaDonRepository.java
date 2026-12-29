@@ -1,5 +1,8 @@
 package com.javaweb.repository;
 
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
 import java.util.List;
@@ -36,7 +39,37 @@ public interface HoaDonRepository extends JpaRepository<HoaDonEntity, Long>, Pag
                                  @Param("to") Date to, @Param("payment") String payment);
 
     boolean existsByUserIdUser(Long idUser);
-    List<HoaDonEntity> findByNgayGioLapHoaDonGreaterThanEqualAndNgayGioLapHoaDonLessThan(Date from, Date to);
-    HoaDonEntity findByIdHoaDon(long id);
-    Page<HoaDonEntity> findByTrangThai(String trangThai, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT h FROM HoaDonEntity h WHERE h.idHoaDon = ?1")
+    Optional<HoaDonEntity> findByIdForUpdate(Long id);
+
+    Optional<HoaDonEntity> findByIdHoaDonAndUserDangNhap(Long id, String dangNhap);
+
+    Page<HoaDonEntity> findByUserDangNhap(String dangNhap, Pageable pageable);
+
+    List<HoaDonEntity> findByUserIdUserOrderByNgayGioLapHoaDonDesc(Long idUser);
+
+    @Query("SELECT h.trangThai, COUNT(h) FROM HoaDonEntity h GROUP BY h.trangThai")
+    List<Object[]> countAllByStatus();
+
+    long countByNgayGioLapHoaDonGreaterThanEqualAndNgayGioLapHoaDonLessThan(Date from, Date to);
+
+    @Query("""
+            SELECT CAST(h.ngayGioLapHoaDon AS LocalDate), SUM(c.donGia * c.soLuong)
+            FROM ChiTietHoaDonEntity c JOIN c.hoaDon h
+            WHERE h.trangThai = :status AND h.ngayGioLapHoaDon >= :from AND h.ngayGioLapHoaDon < :to
+            GROUP BY CAST(h.ngayGioLapHoaDon AS LocalDate)
+            ORDER BY CAST(h.ngayGioLapHoaDon AS LocalDate)
+            """)
+    List<Object[]> revenueByDay(@Param("status") String status, @Param("from") Date from, @Param("to") Date to);
+
+    @Query("""
+            SELECT m.idMon, m.tenMon, m.loaiMon, SUM(c.soLuong), COALESCE(SUM(c.donGia * c.soLuong), 0)
+            FROM ChiTietHoaDonEntity c JOIN c.hoaDon h JOIN c.mon m
+            WHERE h.trangThai = :status AND h.ngayGioLapHoaDon >= :from AND h.ngayGioLapHoaDon < :to
+            GROUP BY m.idMon, m.tenMon, m.loaiMon
+            ORDER BY SUM(c.soLuong) DESC, m.idMon
+            """)
+    List<Object[]> salesByProduct(@Param("status") String status, @Param("from") Date from, @Param("to") Date to);
 }

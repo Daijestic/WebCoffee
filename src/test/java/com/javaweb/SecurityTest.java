@@ -96,7 +96,7 @@ class SecurityTest {
         mvc.perform(get("/staff")).andExpect(status().isUnauthorized());
         mvc.perform(get("/staff").with(user("u").roles("USER"))).andExpect(status().isForbidden());
         mvc.perform(get("/staff").with(user("a").roles("ADMIN"))).andExpect(status().isOk());
-        mvc.perform(delete("/api/mon/1").with(user("u").roles("USER")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(delete("/products/delete/1").with(user("u").roles("USER")).with(csrf())).andExpect(status().isForbidden());
     }
 
     @Test

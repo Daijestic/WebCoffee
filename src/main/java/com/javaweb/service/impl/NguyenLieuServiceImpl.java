@@ -1,5 +1,9 @@
 package com.javaweb.service.impl;
 
+import com.javaweb.exception.ErrorCode;
+import com.javaweb.exception.ApplicationException;
+import com.javaweb.repository.TieuHaoNguyenLieuRepository;
+import com.javaweb.repository.CongThucRepository;
 import com.javaweb.converter.dto_to_entity.NguyenLieuDtoToEntity;
 import com.javaweb.converter.entity_to_dto.NguyenLieuEntityToDto;
 import com.javaweb.converter.entity_to_dto.NhapXuatEntityToDto;
@@ -23,6 +27,10 @@ public class NguyenLieuServiceImpl implements NguyenLieuService {
 
     @Autowired
     private NguyenLieuRepository nguyenLieuRepository;
+    @Autowired
+    private CongThucRepository congThucRepository;
+    @Autowired
+    private TieuHaoNguyenLieuRepository tieuHaoRepository;
 
     @Autowired
     private ModelMapper modelMapper;
@@ -66,6 +74,9 @@ public class NguyenLieuServiceImpl implements NguyenLieuService {
 
     @Override
     public void deleteById(Long idNguyenLieu) {
+        if (congThucRepository.existsByIdNguyenLieu(idNguyenLieu) || tieuHaoRepository.existsByIdNguyenLieu(idNguyenLieu)) {
+            throw new ApplicationException(ErrorCode.INGREDIENT_IN_USE);
+        }
         nguyenLieuRepository.deleteById(idNguyenLieu);
     }
 

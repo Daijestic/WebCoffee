@@ -1,3 +1,8 @@
+// Dữ liệu do khách nhập phải được escape trước khi đưa vào innerHTML
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     // CSRF token setup for AJAX requests
     const token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
@@ -149,7 +154,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             row.innerHTML = `
                 <td data-label="Mã đơn">${order.idHoaDon}</td>
-                <td data-label="Khách hàng">${order.tenUser}</td>
+                <td data-label="Khách hàng">${escapeHtml(order.tenUser)}</td>
                 <td data-label="Ngày đặt">${formattedDate}</td>
                 <td data-label="Tổng tiền">${formattedTotal}</td>
                 <td data-label="Phương thức">${order.phuongThucThanhToan}</td>
@@ -164,7 +169,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <button class="btn btn-warning edit-btn" data-id="${order.idHoaDon}">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button class="btn btn-danger delete-btn" data-id="${order.idHoaDon}" ${order.trangThai === 'HOÀN THÀNH' ? 'disabled' : ''}>
+                    <button class="btn btn-danger delete-btn" data-id="${order.idHoaDon}" ${order.coTheXoa ? '' : 'disabled'}>
                         <i class="fas fa-trash"></i>
                     </button>
                 </td>
@@ -326,7 +331,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Customer and payment info
         document.getElementById('detailCustomerName').textContent = order.tenUser;
-        document.getElementById('detailPaymentMethod').textContent = order.phuongThucThanhToan;
+        document.getElementById('detailPaymentMethod').textContent = order.phuongThucThanhToan
+            + (order.ngayThanhToan ? ' (đã thanh toán)' : ' (chưa thanh toán)');
         document.getElementById('detailOrderType').textContent = order.hinhThuc;
 
         // Order items
@@ -345,11 +351,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             row.innerHTML = `
             <td>${index + 1}</td>
-            <td>${item.tenMon}</td>
+            <td>${escapeHtml(item.tenMon)}</td>
             <td>${item.size || '-'}</td>
             <td>${new Intl.NumberFormat('vi-VN').format(item.giaBan)} VNĐ</td>
             <td>${item.soLuong}</td>
-            <td>${item.ghiChu || '-'}</td>
+            <td>${escapeHtml(item.ghiChu || '-')}</td>
             <td>${new Intl.NumberFormat('vi-VN').format(itemTotal)} VNĐ</td>
         `;
 
@@ -392,7 +398,12 @@ document.addEventListener('DOMContentLoaded', function() {
             method: 'GET',
             success: function(order) {
                 document.getElementById('editOrderId').value = orderId;
-                document.getElementById('editOrderStatus').value = order.trangThai;
+                // Chỉ cho chọn các trạng thái mà server cho phép chuyển tới
+                const statusSelect = document.getElementById('editOrderStatus');
+                Array.from(statusSelect.options).forEach(option => {
+                    option.disabled = !order.trangThaiTiepTheo.includes(option.value);
+                });
+                statusSelect.value = order.trangThai;
                 editOrderModal.style.display = 'block';
             },
             error: function(err) {
@@ -432,7 +443,9 @@ document.addEventListener('DOMContentLoaded', function() {
             success: function(response) {
                 hideLoadingIndicator();
                 editOrderModal.style.display = 'none';
-                console.log('Order status updated:', response);
+                if (response.message.includes('hoàn tiền')) {
+                    alert(response.message);
+                }
                 window.location.reload();
                 // Show success notification
                 showNotification('Cập nhật trạng thái đơn hàng thành công!', 'success');
@@ -442,7 +455,7 @@ document.addEventListener('DOMContentLoaded', function() {
             error: function(err) {
                 hideLoadingIndicator();
                 console.error('Error updating order status:', err);
-                alert('Cập nhật trạng thái thất bại. Vui lòng thử lại sau.');
+                alert(err.responseJSON?.message || 'Cập nhật trạng thái thất bại. Vui lòng thử lại sau.');
             }
         });
     });
@@ -488,7 +501,7 @@ document.addEventListener('DOMContentLoaded', function() {
             error: function(err) {
                 hideLoadingIndicator();
                 console.error('Error deleting order:', err);
-                alert('Xóa đơn hàng thất bại. Vui lòng thử lại sau.');
+                alert(err.responseJSON?.message || 'Xóa đơn hàng thất bại. Vui lòng thử lại sau.');
             }
         });
     });
@@ -501,6 +514,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Show notification
     function showNotification(message, type = 'info') {
         const notification = document.querySelector('.notification');
+        if (!notification) return;
         notification.textContent = message;
         notification.className = `notification ${type}`;
         notification.style.display = 'block';

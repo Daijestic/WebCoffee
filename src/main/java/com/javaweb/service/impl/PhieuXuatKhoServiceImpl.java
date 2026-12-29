@@ -1,5 +1,12 @@
 package com.javaweb.service.impl;
 
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.transaction.annotation.Transactional;
+import com.javaweb.exception.ErrorCode;
+import com.javaweb.exception.ApplicationException;
+import com.javaweb.dto.request.ChiTietXuatKhoRequest;
+import com.javaweb.service.KhoService;
 import com.javaweb.converter.dto_to_entity.PhieuXuatKhoDtoToEntity;
 import com.javaweb.converter.entity_to_dto.PhieuXuatKhoEntityToDto;
 import com.javaweb.dto.reponse.PhieuNhapKhoResponse;
@@ -24,6 +31,8 @@ public class PhieuXuatKhoServiceImpl implements PhieuXuatKhoService {
     @Autowired
     private PhieuXuatKhoEntityToDto phieuXuatKhoEntityToDto;
 
+    @Autowired
+    private KhoService khoService;
     @Autowired
     private PhieuXuatKhoRepository phieuXuatKhoRepository;
 
@@ -71,7 +80,22 @@ public class PhieuXuatKhoServiceImpl implements PhieuXuatKhoService {
     }
 
     @Override
-    public PhieuXuatKhoResponse savePhieuXuatKho(PhieuXuatKhoRequest phieuXuatKhoRequest) {
-        return phieuXuatKhoEntityToDto.convertToDto(phieuXuatKhoRepository.save(phieuXuatKhoDtoToEntity.convertToEntity(phieuXuatKhoRequest)));
+    @Transactional
+    public PhieuXuatKhoResponse savePhieuXuatKho(PhieuXuatKhoRequest request) {
+        // Sửa phiếu cũ thì tồn kho chỉ đổi theo phần chênh lệch so với lần lưu trước
+        Map<Long, Long> thayDoi = new HashMap<>();
+        if (request.getIdPhieuXuatKho() != null) {
+            phieuXuatKhoRepository.findById(request.getIdPhieuXuatKho()).ifPresent(phieuCu -> phieuCu.getChiTietXuatKhoList()
+                    .forEach(dong -> thayDoi.merge(dong.getNguyenLieu().getIdNguyenLieu(), dong.getSoLuong(), Long::sum)));
+        }
+        for (ChiTietXuatKhoRequest dong : request.getChiTietXuatKhoList()) {
+            if (dong.getSoLuong() == null || dong.getSoLuong() <= 0) {
+                throw new ApplicationException(ErrorCode.STOCK_QUANTITY_INVALID);
+            }
+            thayDoi.merge(dong.getIdNguyenLieu(), -dong.getSoLuong(), Long::sum);
+        }
+        PhieuXuatKhoEntity phieu = phieuXuatKhoRepository.save(phieuXuatKhoDtoToEntity.convertToEntity(request));
+        khoService.dieuChinh(thayDoi);
+        return phieuXuatKhoEntityToDto.convertToDto(phieu);
     }
 }

@@ -1,117 +1,58 @@
 package com.javaweb.controller;
 
 import com.javaweb.dto.reponse.CartResponse;
+import com.javaweb.dto.request.AddToCartRequest;
 import com.javaweb.dto.request.CartRemoveRequest;
 import com.javaweb.dto.request.CartUpdateRequest;
-import com.javaweb.entity.GiaMonSizeEntity;
-import org.springframework.ui.Model;
-import com.javaweb.dto.request.AddToCartRequest;
-import com.javaweb.entity.ChiTietGioHangEntity;
+import com.javaweb.exception.ApplicationException;
 import com.javaweb.service.GioHangService;
-import com.javaweb.service.UsersService;
-import jakarta.servlet.http.HttpSession;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
-import java.util.ArrayList;
 import java.util.List;
 
-@Controller
+/** Giỏ hàng cho JavaScript của trang web (session + CSRF). REST API nằm ở com.javaweb.api.v1. */
+@RestController
+@RequestMapping("/api/cart")
+@RequiredArgsConstructor
 public class CartController {
 
-    @Autowired
-    private UsersService usersService;
+    private final GioHangService gioHangService;
 
-    @PostMapping("/api/cart/add")
-    @ResponseBody
-    public ResponseEntity<String> addToCart(@RequestBody AddToCartRequest request, Principal principal) {
-        System.out.println("Request: " + request);
-        if (principal == null) {
-            return ResponseEntity.badRequest().body("Vui lòng đăng nhập để thêm vào giỏ hàng");
-        }
-        System.out.println("Gọi vào controller thành công");
-        String username = principal.getName();
-        boolean success = usersService.addToCart(request, username);
-
-        if (success) {
-            return ResponseEntity.ok("Đã thêm sản phẩm vào giỏ hàng thành công");
-        } else {
-            return ResponseEntity.badRequest().body("Không thể thêm sản phẩm vào giỏ hàng");
-        }
-    }
-    @Autowired
-    private GioHangService gioHangService;
-
-    @GetMapping("/api/cart")
-    @ResponseBody
+    @GetMapping
     public List<CartResponse> getCartItems(Principal principal) {
-        if (principal == null) {
-            return new ArrayList<>();
-        }
-
-        String username = principal.getName();
-        Long userId = usersService.getUserIdByUsername(username);
-
-        List<ChiTietGioHangEntity> cartItems = gioHangService.getGioHangByUserId(userId);
-        List<CartResponse> response = new ArrayList<>();
-
-        for (ChiTietGioHangEntity item : cartItems) {
-            CartResponse cartItem = new CartResponse();
-            cartItem.setIdMon(item.getMon().getIdMon());
-            cartItem.setTenMon(item.getMon().getTenMon());
-            cartItem.setTenSize(item.getSize().getTenSize());
-            cartItem.setHinhAnh("/images/" + item.getMon().getPath());
-
-            Long giaBan = item.getMon().getGiaMonSizeEntities().stream()
-                    .filter(gms -> gms.getId().getSizeId().equals(item.getSize().getIdSize()))
-                    .findFirst()
-                    .map(GiaMonSizeEntity::getGiaBan)
-                    .orElse(0L);
-
-            cartItem.setGiaBan(giaBan);
-            cartItem.setSoLuong(item.getSoLuong());
-            cartItem.setGhiChu(item.getGhiChu());
-
-            response.add(cartItem);
-        }
-
-        return response;
-    }
-    @PostMapping("/api/cart/update")
-    @ResponseBody
-    public ResponseEntity<String> updateCartQuantity(@RequestBody CartUpdateRequest request, Principal principal) {
-        if (principal == null) {
-            return ResponseEntity.badRequest().body("Vui lòng đăng nhập để cập nhật giỏ hàng");
-        }
-
-        String username = principal.getName();
-        boolean success = gioHangService.updateCartItemQuantity(
-                username, request.getIdMon(), request.getTenSize(), request.getSoLuongThayDoi());
-
-        if (success) {
-            return ResponseEntity.ok("Đã cập nhật giỏ hàng thành công");
-        } else {
-            return ResponseEntity.badRequest().body("Không thể cập nhật giỏ hàng");
-        }
+        return gioHangService.list(principal.getName());
     }
 
-    @PostMapping("/api/cart/remove")
-    @ResponseBody
-    public ResponseEntity<String> removeFromCart(@RequestBody CartRemoveRequest request, Principal principal) {
-        if (principal == null) {
-            return ResponseEntity.badRequest().body("Vui lòng đăng nhập để xóa sản phẩm");
-        }
+    @PostMapping("/add")
+    public String addToCart(@RequestBody AddToCartRequest request, Principal principal) {
+        gioHangService.add(principal.getName(), request.getMonId(), request.getSizeId(),
+                request.getSoLuong() == null ? 0 : request.getSoLuong(), request.getGhiChu());
+        return "Đã thêm sản phẩm vào giỏ hàng thành công";
+    }
 
-        String username = principal.getName();
-        boolean success = gioHangService.removeCartItem(username, request.getIdMon(), request.getTenSize());
+    @PostMapping("/update")
+    public String updateCartQuantity(@RequestBody CartUpdateRequest request, Principal principal) {
+        gioHangService.changeQuantity(principal.getName(), request.getIdMon(), request.getTenSize(), request.getSoLuongThayDoi());
+        return "Đã cập nhật giỏ hàng thành công";
+    }
 
-        if (success) {
-            return ResponseEntity.ok("Đã xóa sản phẩm khỏi giỏ hàng");
-        } else {
-            return ResponseEntity.badRequest().body("Không thể xóa sản phẩm");
-        }
+    @PostMapping("/remove")
+    public String removeFromCart(@RequestBody CartRemoveRequest request, Principal principal) {
+        gioHangService.remove(principal.getName(), request.getIdMon(), request.getTenSize());
+        return "Đã xóa sản phẩm khỏi giỏ hàng";
+    }
+
+    // Trang web hiển thị thẳng nội dung trả về
+    @ExceptionHandler(ApplicationException.class)
+    ResponseEntity<String> handle(ApplicationException e) {
+        return ResponseEntity.badRequest().body(e.getErrorCode().getMessage());
     }
 }

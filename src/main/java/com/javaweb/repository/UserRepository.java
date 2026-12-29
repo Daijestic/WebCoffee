@@ -26,6 +26,10 @@ public interface UserRepository extends JpaRepository<UserEntity, Long>, PagingA
     @Query("SELECT u FROM UserEntity u WHERE u.dangNhap = ?1")
     Optional<UserEntity> findByDangNhapForUpdate(String username);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.idUser = ?1")
+    Optional<UserEntity> findByIdForUpdate(Long id);
+
     Optional<UserEntity> findByDangNhap(String username);
     List<UserEntity> findAllByLoaiUser(String role);
 }

@@ -3,6 +3,8 @@ package com.javaweb.exception;
 import com.javaweb.dto.reponse.APIResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.ui.Model;
+import org.springframework.web.ErrorResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -11,7 +13,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
-    public String handleException(Exception e, Model model) {
+    public String handleException(Exception e, Model model, HttpServletResponse response) {
+        // Lỗi do Spring MVC phát hiện (sai đường dẫn, thiếu tham số...) đã có sẵn mã trạng thái
+        response.setStatus(e instanceof ErrorResponse error ? error.getStatusCode().value() : 500);
         model.addAttribute("errorMessage", e.getMessage());
         return "error"; // Trả về trang error.html
     }
