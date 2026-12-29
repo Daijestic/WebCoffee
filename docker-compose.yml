@@ -1,0 +1,41 @@
+name: webcoffee
+
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: webcoffee
+      MYSQL_USER: webcoffee
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Hãy đặt DB_PASSWORD trong tệp .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      # Dùng TCP vì lúc khởi tạo MySQL chỉ mở socket, chưa sẵn sàng cho ứng dụng
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DB_URL: jdbc:mysql://db:3306/webcoffee
+      DB_USERNAME: webcoffee
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SIGNER_KEY: ${JWT_SIGNER_KEY:?Hãy đặt JWT_SIGNER_KEY trong tệp .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+      DEMO_DATA: ${DEMO_DATA:-false}
+    ports:
+      - "8081:8081"
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  db-data:
+  uploads:

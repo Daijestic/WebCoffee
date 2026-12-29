@@ -1,5 +1,7 @@
 # WebCoffee
 
+[![CI](https://github.com/Daijestic/WebCoffee/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Daijestic/WebCoffee/actions/workflows/ci.yml)
+
 Website quản lý và bán hàng cho quán cà phê, viết bằng Spring Boot và Thymeleaf. Đây là dự án học tập nhóm 2 người (tháng 3 – 5/2025), trong đó tôi phụ trách chính backend.
 
 ## Chức năng
@@ -37,9 +39,10 @@ Website quản lý và bán hàng cho quán cà phê, viết bằng Spring Boot 
 |---|---|
 | Nền tảng | Java 23, Spring Boot 3.2.4 (Web, Data JPA, Security, Validation) |
 | Giao diện | Thymeleaf, HTML, CSS, JavaScript |
-| Cơ sở dữ liệu | MySQL (Connector/J 8.3.0) |
+| Cơ sở dữ liệu | MySQL (Connector/J 8.3.0), Flyway 9.22.3 |
 | Hỗ trợ | Lombok 1.18.38, ModelMapper 3.2.0, Maven |
 | Kiểm thử | Spring Boot Test, Spring Security Test, H2 |
+| Vận hành | Docker, Docker Compose, GitHub Actions |
 
 ## Cấu trúc thư mục
 
@@ -52,13 +55,31 @@ Mã nguồn nằm trong `src/main/java/com/javaweb`:
 | `entity`, `dto`, `converter` | Bảng dữ liệu, dữ liệu vào/ra và chuyển đổi giữa hai bên |
 | `config`, `custom`, `exception` | Cấu hình bảo mật, thông tin đăng nhập, xử lý lỗi |
 
-Giao diện nằm trong `src/main/resources/templates` và `static`; ảnh món nằm trong `uploads`.
+Migration cơ sở dữ liệu nằm trong `src/main/resources/db/migration`. Giao diện nằm trong `src/main/resources/templates` và `static`; ảnh món nằm trong `uploads`.
 
 ## Cách chạy
 
+### Bằng Docker
+
+Cần có Docker với Docker Compose.
+
+```bash
+cp .env.example .env
+```
+
+Điền `DB_PASSWORD`, `JWT_SIGNER_KEY` trong `.env`, và `ADMIN_PASSWORD` nếu cần vào trang quản trị (ý nghĩa ở [bảng bên dưới](#không-dùng-docker)). Sau đó:
+
+```bash
+docker compose up --build
+```
+
+Mở <http://localhost:8081>. Dữ liệu được giữ lại khi chạy `docker compose down`.
+
+### Không dùng Docker
+
 Cần có JDK 23, Maven và MySQL 8. Các lệnh dưới đây dùng cho Bash (trên Windows dùng Git Bash).
 
-**1. Tạo cơ sở dữ liệu.** Các bảng được tự tạo khi ứng dụng khởi động.
+**1. Tạo cơ sở dữ liệu.** Flyway tự tạo các bảng khi ứng dụng khởi động.
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE webcoffee CHARACTER SET utf8mb4;"
@@ -107,7 +128,7 @@ Nếu dùng JDK 21, thêm `-Djava.version=21` vào lệnh `mvn`.
 mvn test
 ```
 
-Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. Hiện có 18 test tích hợp:
+Test dùng H2 trong bộ nhớ, không cần MySQL hay biến môi trường. GitHub Actions chạy test ở mỗi lần push, đồng thời dựng ứng dụng bằng Docker Compose để kiểm tra migration trên MySQL thật. Hiện có 18 test tích hợp:
 
 - `SecurityTest` (11): đăng ký, phân quyền, CSRF, mật khẩu, hồ sơ, upload.
 - `OrderTest` (7): giá và giỏ hàng lấy từ server, đặt hàng đồng thời, giữ giá cũ, lọc đơn, báo cáo.
