@@ -33,14 +33,6 @@ public class ProductController {
                                         @RequestParam(value = "productImage", required = false) MultipartFile productImage)
             throws IOException {
         try {
-            // Debug dữ liệu nhận được
-            System.out.println("Received data for new product: " + productRequest);
-            if (productImage != null) {
-                System.out.println("Received file: " + productImage.getOriginalFilename());
-            } else {
-                System.out.println("No file received");
-            }
-
             ProductResponse savedProduct = productService.save(productRequest, productImage);
 
             Map<String, Object> response = new HashMap<>();
@@ -63,14 +55,6 @@ public class ProductController {
                                            @RequestParam(value = "productImage", required = false) MultipartFile productImage)
             throws IOException {
         try {
-            // Debug dữ liệu nhận được
-            System.out.println("Received data for update: " + productRequest);
-            if (productImage != null) {
-                System.out.println("Received file: " + productImage.getOriginalFilename());
-            } else {
-                System.out.println("No file received for update");
-            }
-
             ProductResponse updatedProduct = productService.update(productRequest, productImage);
 
             Map<String, Object> response = new HashMap<>();
@@ -106,25 +90,4 @@ public class ProductController {
         }
     }
 
-    /**
-     * Endpoint for exporting products to Excel
-     */
-//    @GetMapping("/export")
-//    public ResponseEntity<?> exportToExcel(@RequestParam(required = false, defaultValue = "all") String category) {
-//        try {
-//            // You would implement this method in your ProductService
-//            byte[] excelBytes = productService.generateExcelReport(category);
-//
-//            return ResponseEntity
-//                    .ok()
-//                    .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-//                    .header("Content-Disposition", "attachment; filename=products_" + category + ".xlsx")
-//                    .body(excelBytes);
-//        } catch (Exception e) {
-//            Map<String, Object> errorResponse = new HashMap<>();
-//            errorResponse.put("success", false);
-//            errorResponse.put("message", "Lỗi khi xuất Excel: " + e.getMessage());
-//            return ResponseEntity.badRequest().body(errorResponse);
-//        }
-//    }
 }
