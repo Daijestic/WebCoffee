@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 23
+          cache: maven
+      - run: mvn -B test
+
+  # Chạy ứng dụng với MySQL thật để kiểm tra Dockerfile, migration và cấu trúc bảng
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tạo cấu hình ngẫu nhiên
+        run: |
+          {
+            echo "DB_PASSWORD=$(openssl rand -hex 16)"
+            echo "JWT_SIGNER_KEY=$(openssl rand -hex 64)"
+            echo "DEMO_DATA=true"
+          } > .env
+      - run: docker compose up --build --detach
+      - name: Chờ ứng dụng khởi động
+        run: curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8081/login
+      - name: Kiểm tra thực đơn đọc được từ MySQL
+        run: curl -fsS http://localhost:8081/datdouong | grep "Phin Đen Đá"
+      # Một số lỗi giao diện chỉ xuất hiện khi chạy từ tệp jar
+      - name: Kiểm tra các trang công khai
+        run: |
+          for page in "" index dangky login thucdon khampha; do
+            curl -fsS -o /dev/null "http://localhost:8081/$page"
+          done
+      - name: Log khi lỗi
+        if: failure()
+        run: docker compose logs

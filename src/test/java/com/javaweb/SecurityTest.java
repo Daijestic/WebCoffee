@@ -35,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.config.location=optional:classpath:/none/",
         "spring.datasource.url=jdbc:h2:mem:security;MODE=MySQL",
+        "spring.flyway.enabled=false", // migration viết cho MySQL, test dùng H2
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl",
         "spring.jpa.properties.hibernate.enable_lazy_load_no_trans=true",

@@ -22,14 +22,14 @@ public class UserController {
 
     @GetMapping("/user/my-info")
     public ModelAndView myInfo() {
-        ModelAndView mav = new ModelAndView("/web/user");
+        ModelAndView mav = new ModelAndView("web/user");
         mav.addObject("user", usersService.getMyInfo());
-        return new ModelAndView("/index");
+        return new ModelAndView("index");
     }
 
     @GetMapping("/dangky")
     public ModelAndView dangky() {
-        ModelAndView mav = new ModelAndView("/webbuy/dangky");
+        ModelAndView mav = new ModelAndView("webbuy/dangky");
         return mav;
     }
 
